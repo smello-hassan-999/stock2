@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="مخزن 2">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.svg">
+<title>مخزن 2</title>
+<style>
+:root{--bg:#111;--card:#1c1c1e;--line:#2c2c2e;--tx:#f2f2f2;--mut:#9a9a9f;--gold:#d4af37;--red:#ff6b6b;--grn:#4cd964}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow-x:hidden;background:var(--bg);color:var(--tx);font-family:-apple-system,"SF Arabic",Tahoma,sans-serif;padding-bottom:110px}
+header{padding:calc(env(safe-area-inset-top) + 14px) 16px 10px;font-size:20px;font-weight:700;color:var(--gold)}
+main{padding:0 14px}
+.card{background:var(--card);border-radius:14px;padding:14px;margin:0 0 12px}
+.big{font-size:30px;font-weight:700}.mut{color:var(--mut);font-size:13px}.grn{color:var(--grn)}.red{color:var(--red)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;padding:12px;font-size:17px;border-radius:10px;border:1px solid var(--line);background:#000;color:var(--tx)}
+.srch{width:100%;padding:10px 12px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:#000;color:var(--tx);margin:8px 0 0}
+.prow.hide{display:none}
+button{font-size:17px;border:0;border-radius:10px;padding:12px 16px;background:var(--gold);color:#000;font-weight:700;width:100%;margin-top:12px}
+button.sec{background:var(--line);color:var(--tx)}button.sm{width:auto;padding:6px 10px;font-size:14px;margin:0;background:var(--line);color:var(--red)}
+.row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);gap:8px}
+.row:last-child{border:0}
+nav{position:sticky;top:0;z-index:5;display:flex;background:#111111ee;backdrop-filter:blur(20px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top);margin-bottom:12px}
+nav a{flex:1;text-align:center;padding:8px 0 8px;font-size:12px;color:var(--mut)}nav a b{display:block;font-size:20px}
+nav a.on{color:var(--gold)}
+.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{margin:0;padding:8px;font-size:14px;background:var(--line);color:var(--tx)}.tabs button.on{background:var(--gold);color:#000}
+.low{color:var(--red)}.warn{margin-top:8px;font-size:13px;color:#ffcc66;line-height:1.5}.priv{font-size:13px;color:#ffcc66;line-height:1.6;margin:8px 0}
+</style></head><body>
+<header id="ttl"></header>
+<nav id="nav"></nav><main id="app"></main>
+<script>
+const K='makhzan2_v1';
+const def={products:[],restocks:[],sales:[],losses:[],ship:[],expenses:[],lastBackup:null};
+let D=JSON.parse(localStorage.getItem(K)||'null')||JSON.parse(JSON.stringify(def));
+D.expenses=D.expenses||[];
+const save=()=>localStorage.setItem(K,JSON.stringify(D));
+const $=s=>document.querySelector(s);
+const n=v=>Number(v)||0;
+const uv=v=>(v===null||v===undefined||String(v).trim()==='')?null:Number(v);
+const f=v=>Math.round(v*100)/100;
+const fm=v=>f(v).toLocaleString('en-US');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const P=id=>D.products.find(p=>p.id===id);
+const pname=p=>p?('\u2068'+p.name+'\u2069'+(p.size?' \u00b7 \u2068'+p.size+'\u2069':'')):'؟';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const matchP=(p,q)=>{q=String(q||'').trim().toLowerCase();return !q||((p.name+' '+(p.size||'')).toLowerCase().includes(q))};
+function optsHTML(pid,q){const arr=D.products.filter(p=>matchP(p,q)).sort((a,b)=>a.name.localeCompare(b.name,'ar'));const cur=(pid&&!arr.some(p=>p.id===pid))?P(pid):null;const out=cur?[cur].concat(arr):arr;return out.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(pname(p))} (${stock(p.id)})</option>`).join('')}
+function psrch(sid,q){const s=document.getElementById('sel-'+sid);if(!s)return;const cur=s.value;s.innerHTML=optsHTML(cur,q)}
+function filtRows(q){q=String(q||'').trim().toLowerCase();let c=0;document.querySelectorAll('.prow').forEach(r=>{const ok=!q||(r.getAttribute('data-s')||'').includes(q);r.classList.toggle('hide',!ok);if(ok)c++});const e=document.getElementById('nores');if(e)e.style.display=c?'none':'block'}
+function stock(id){let q=0;D.restocks.forEach(r=>r.pid===id&&(q+=n(r.q)));D.sales.forEach(s=>s.pid===id&&(q-=n(s.q)));D.losses.forEach(l=>l.pid===id&&(q-=n(l.q)));return q}
+const jerd=r=>!!r&&(r.tag==='جرد'||r.r==='جرد');
+const lossesReal=()=>D.losses.filter(l=>!jerd(l));
+function stats(from,to){
+ const inR=d=>(!from||d>=from)&&(!to||d<=to);
+ let rev=0,cogs=0,shipCost=0,shipIn=0,loss=0,cnt=0,unk=0,exp=0;
+ const u=v=>v===null||v===undefined||v==='';
+ D.sales.filter(s=>inR(s.d)).forEach(s=>{rev+=n(s.price)*n(s.q);cogs+=n(s.cost)*n(s.q);shipCost+=n(s.shipCost);shipIn+=n(s.shipIn);cnt+=n(s.q);if(u(s.cost))unk++});
+ lossesReal().filter(l=>inR(l.d)).forEach(l=>{loss+=n(l.cost)*n(l.q);if(u(l.cost))unk++});
+ D.expenses.filter(e=>inR(e.d)).forEach(e=>{exp+=n(e.amt)});
+ return{rev,cogs,shipCost,shipIn,loss,cnt,unk,exp,profit:rev+shipIn-cogs-shipCost-loss-exp}
+}
+const tabs=[['home','الرئيسية','📊'],['sales','مبيعات','🛒'],['stock','المخزن','📦'],['exp','مصروفات','💸'],['rep','تقرير','📄'],['more','المزيد','⚙️']];
+let tab='home',sub={stock:'list',more:'ship'},range='month';
+function nav(){$('#nav').innerHTML=tabs.map(t=>`<a class="${tab===t[0]?'on':''}" onclick="go('${t[0]}')"><b>${t[2]}</b>${t[1]}</a>`).join('')}
+function go(t){tab=t;render();scrollTo(0,0)}
+function rng(){const t=today();if(range==='day')return[t,t];if(range==='month')return[t.slice(0,8)+'01',t];if(range==='year')return[t.slice(0,5)+'01-01',t];return[null,null]}
+function render(){if(ML[0]&&!ML[0].pid&&D.products.length)ML[0].pid=D.products[0].id;if(OL[0]&&!OL[0].pid&&D.products.length){OL[0].pid=D.products[0].id;OL[0].price=D.products[0].price}nav();$('#ttl').textContent={home:'ملخص الأرباح',sales:'المبيعات',stock:'المخزن',exp:'المصروفات العامة',rep:'التقرير الشهري',more:'الشحن والنسخ الاحتياطي'}[tab];$('#app').innerHTML=V[tab]()}
+let EDIT=null;
+let ML=[{pid:null,q:'',c:''}],MS={ship:'',mode:'q'};
+let OL=[{pid:null,q:'1',price:''}],OS={cust:'',d:''};
+function olSel(i,id){OL[i].pid=id;OL[i].price=P(id).price;render()}
+
+const AR_M=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const mLabel=k=>{const a=k.split('-').map(Number);return AR_M[a[1]-1]+' '+a[0]};
+const dLabel=d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return '';const a=String(d).split('-').map(Number);return a[2]+' '+AR_M[a[1]-1]};
+const tLabel=c=>c===1?'مرة':(c===2?'مرتين':(c<=10?c+' مرات':c+' مرة'));
+function monthsList(){const ds=[...D.sales,...D.restocks,...D.losses,...D.expenses].map(x=>x.d).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')).sort();
+ const last=today().slice(0,7);if(!ds.length)return[last];
+ const out=[];const a=ds[0].slice(0,7).split('-').map(Number);let y=a[0],m=a[1];
+ for(let i=0;i<360;i++){const k=y+'-'+String(m).padStart(2,'0');out.push(k);if(k>=last)break;m++;if(m>12){m=1;y++}}
+ return out.reverse()}
+let RM=null;
+const V={
+home(){const[a,b]=rng();const s=stats(a,b);
+ const low=D.products.filter(p=>stock(p.id)<=n(p.min||3));
+ const val=D.products.reduce((t,p)=>t+stock(p.id)*n(p.cost),0),valU=D.products.some(p=>(p.cost===null||p.cost===undefined)&&stock(p.id)>0);
+ return `<div class="tabs">${[['day','اليوم'],['month','الشهر'],['year','السنة'],['all','الكل']].map(r=>`<button class="${range===r[0]?'on':''}" onclick="range='${r[0]}';render()">${r[1]}</button>`).join('')}</div>
+ <div class="card"><div class="mut">${s.unk?'ربح مبدئي (مش نهائي)':'صافي الربح'}</div><div class="big ${s.profit<0?'red':'grn'}">${fm(s.profit)} ج</div>${s.unk?`<div class="warn">⚠️ فيه ${s.unk} حركة ناقصة (تكلفة المنتج لسه مش معروفة). الرقم ده ممكن يكون أعلى من الحقيقي لحد ما تكمّلها.</div>`:''}</div>
+ <div class="card"><div class="row"><span>المبيعات (${fm(s.cnt)} قطعة)</span><b>${fm(s.rev)}</b></div>
+ <div class="row"><span>شحن محصّل من العملاء</span><b>${fm(s.shipIn)}</b></div>
+ <div class="row"><span>تكلفة البضاعة المباعة</span><b>- ${fm(s.cogs)}</b></div>
+ <div class="row"><span>مصاريف الشحن</span><b>- ${fm(s.shipCost)}</b></div>
+ <div class="row"><span>الهوالك</span><b>- ${fm(s.loss)}</b></div>
+ <div class="row"><span>مصروفات عامة</span><b>- ${fm(s.exp)}</b></div></div>
+ <div class="card"><div class="row"><span>قيمة المخزن الحالي (بسعر التكلفة)${valU?' ⚠️ ناقصة':''}</span><b>${fm(val)}</b></div></div>
+ ${low.length?`<div class="card"><b class="low">قارب على الخلاص</b>${low.map(p=>`<div class="row"><span>${esc(pname(p))}</span><b class="low">${stock(p.id)}</b></div>`).join('')}</div>`:''}`},
+sales(){
+ if(!D.products.length)return`<div class="card">ضيف منتجات الأول من تبويب المخزن.</div>`;
+ const sorted=[...D.products].sort((a,b)=>a.name.localeCompare(b.name,'ar'));
+ const lines=OL.map((l,i)=>`<div class="card" style="background:#000;margin-top:10px"><label>الصنف / الحجم</label><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('o${i}',this.value)"><select id="sel-o${i}" onchange="olSel(${i},this.value)">${optsHTML(l.pid)}</select>
+ <div class="grid"><div><label>الكمية</label><input type="number" inputmode="numeric" value="${l.q}" oninput="OL[${i}].q=this.value"></div><div><label>سعر البيع للقطعة</label><input type="number" inputmode="decimal" value="${l.price}" oninput="OL[${i}].price=this.value"></div></div>${OL.length>1?`<button class="sm" style="margin-top:8px" onclick="OL.splice(${i},1);render()">شيل الصنف</button>`:''}</div>`).join('');
+ const groups={};const order=[];
+ [...D.sales].reverse().forEach(s=>{const k=s.oid||s.id;if(!groups[k]){groups[k]=[];order.push(k)}groups[k].push(s)});
+ const list=order.slice(0,40).map(k=>{const g=groups[k].slice().reverse();const tot=g.reduce((t,s)=>t+n(s.price)*n(s.q),0);const si=g.reduce((t,s)=>t+n(s.shipIn),0);const sc=g.reduce((t,s)=>t+n(s.shipCost),0);
+  const pr=g.reduce((t,s)=>t+(n(s.price)-n(s.cost))*n(s.q),0)+si-sc;const unk=g.some(s=>uv(s.cost)===null);
+  return `<div class="row"><span>${esc(g[0].d)}${g[0].cust?' <span class=mut>'+esc(g[0].cust)+'</span>':''}${g.map(s=>'<br>'+esc(pname(P(s.pid)))+' × '+s.q+' <span class=mut>@ '+fm(s.price)+'</span>').join('')}${(si||sc)?'<br><span class=mut>شحن محصّل '+fm(si)+' | تكلفة شحن '+fm(sc)+'</span>':''}</span><span style="text-align:left;white-space:nowrap">${fm(tot)}<br><button class="sm" style="margin:4px 0" onclick="delOrder('${k}')">حذف</button><br><b class="${pr<0?'red':'grn'}" style="font-size:14px">ربح ${fm(pr)}${unk?' ⚠️':''}</b></span></div>`}).join('')||'<div class="mut">مفيش مبيعات لسه</div>';
+ return `<div class="card"><b>طلب جديد</b><div class="mut">الطلب ممكن يكون فيه أكتر من صنف، أو أحجام مختلفة من نفس الصنف.</div>${lines}
+ <button class="sec" onclick="OL.push({pid:D.products[0].id,q:'1',price:D.products[0].price});render()">+ صنف تاني في نفس الطلب</button>
+ <label>اسم العميل (اختياري)</label><input value="${esc(OS.cust)}" oninput="OS.cust=this.value"><label>التاريخ</label><input type="date" value="${OS.d||today()}" oninput="OS.d=this.value">
+ <button onclick="addOrder()">تسجيل الطلب</button></div><div class="card"><b>آخر الطلبات</b>${list}</div>`},
+stock(){
+ const t=['list','add','multi','loss','new'];const nm={list:'الأرصدة',add:'توريد',multi:'شحنة',loss:'هوالك',new:'منتج جديد'};
+ let h=`<div class="tabs">${t.map(x=>`<button class="${sub.stock===x?'on':''}" onclick="sub.stock='${x}';render()">${nm[x]}</button>`).join('')}</div>`;
+ const opts=D.products.map(p=>`<option value="${p.id}">${esc(pname(p))}</option>`).join('');
+ if(sub.stock==='list')h+=EDIT?editForm():`<div class="card"><input class="srch" placeholder="🔍 دور على صنف بالاسم أو الحجم" oninput="filtRows(this.value)"><div id="nores" class="mut" style="display:none;padding-top:10px">مفيش نتائج</div>${D.products.map(p=>{const q=stock(p.id);return`<div class="row prow" data-s="${esc((p.name+' '+(p.size||'')).toLowerCase())}"><span>${esc(pname(p))}<br><span class="mut">تكلفة ${p.cost===null||p.cost===undefined?'⚠️ مش معروفة':fm(p.cost)} | بيع ${p.price?fm(p.price):'—'}</span></span><span><b class="${q<=n(p.min||3)?'low':''}">${q}</b> <button class="sm" style="color:var(--tx)" onclick="editSize('${p.id}')">الحجم</button> <button class="sm" style="color:var(--gold)" onclick="EDIT='${p.id}';render()">تعديل</button> <button class="sm" onclick="delP('${p.id}')">حذف</button></span></div>`}).join('')||'<div class="mut">مفيش منتجات. اضغط "منتج جديد".</div>'}</div>`;
+ if(sub.stock==='new')h+=`<div class="card"><label>اسم المنتج</label><input id="pn"><label>الحجم (اختياري، مثلا 125 مل أو 220 مل)</label><input id="psz"><div class="grid"><div><label>سعر التكلفة (اتركه فاضي لو مش معروف)</label><input id="pc" type="number" inputmode="decimal"></div><div><label>سعر البيع</label><input id="pp" type="number" inputmode="decimal"></div></div><label>الكمية الحالية</label><input id="pq" type="number" inputmode="numeric" value="0"><label>تنبيه لما يقل عن</label><input id="pm" type="number" inputmode="numeric" value="3"><button onclick="addP()">حفظ المنتج</button></div>`;
+ if(sub.stock==='add')h+=D.products.length?`<div class="card"><label>المنتج</label><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('r',this.value)"><select id="sel-r" onchange="fillR()">${opts}</select><div class="grid"><div><label>الكمية</label><input id="rq" type="number" inputmode="numeric"></div><div><label>تكلفة القطعة</label><input id="rc" type="number" inputmode="decimal"></div></div><label>التاريخ</label><input id="rd" type="date" value="${today()}"><button onclick="addR()">تسجيل التوريد</button></div>
+ <div class="card"><b>آخر التوريدات</b>${[...D.restocks].reverse().slice(0,20).map(r=>`<div class="row"><span>${esc(r.d)} ${esc(pname(P(r.pid)))}</span><span>+${r.q}${r.tag?' <span class="mut">'+esc(r.tag)+'</span>':''} <button class="sm" onclick="del('restocks','${r.id}')">حذف</button></span></div>`).join('')}</div>`:'<div class="card">ضيف منتج الأول.</div>';
+
+ if(sub.stock==='multi')h+=D.products.length?`<div class="card"><b>توريدة شحنة (أكتر من نوع)</b><div class="mut">اكتب كل نوع وكميته وتكلفة القطعة، وبعدين مصاريف الشحنة كلها مرة واحدة. التطبيق يوزعها على القطع ويضيفها على تكلفة كل قطعة.</div><div class="priv">⚠️ فاتورة شحن المورد تتسجل في مكان واحد بس: هنا (توزيع على القطع) أو في تاب المصروفات، مش الاتنين، عشان متتحسبش مرتين في الربح.</div>
+ ${ML.map((m,i)=>`<div class="card" style="background:#000;margin-top:10px"><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('m${i}',this.value)"><select id="sel-m${i}" onchange="ML[${i}].pid=this.value">${optsHTML(m.pid)}</select><div class="grid"><div><label>الكمية</label><input type="number" inputmode="numeric" value="${m.q}" oninput="ML[${i}].q=this.value"></div><div><label>تكلفة القطعة</label><input type="number" inputmode="decimal" value="${m.c}" oninput="ML[${i}].c=this.value"></div></div>${ML.length>1?`<button class="sm" style="margin-top:8px" onclick="ML.splice(${i},1);render()">شيل النوع</button>`:''}</div>`).join('')}
+ <button class="sec" onclick="ML.push({pid:D.products[0].id,q:'',c:''});render()">+ نوع تاني</button>
+ <label>مصاريف الشحنة كلها</label><input id="mship" type="number" inputmode="decimal" value="${MS.ship}" oninput="MS.ship=this.value">
+ <label>التوزيع على</label><select id="mmode" onchange="MS.mode=this.value"><option value="q" ${MS.mode==='q'?'selected':''}>عدد القطع</option><option value="v" ${MS.mode==='v'?'selected':''}>قيمة كل نوع</option></select>
+ <label>التاريخ</label><input id="mdate" type="date" value="${today()}">
+ <button onclick="addMulti()">تسجيل الشحنة</button></div>`:'<div class="card">ضيف منتج الأول.</div>';
+ if(sub.stock==='loss')h+=D.products.length?`<div class="card"><label>المنتج</label><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('l',this.value)"><select id="sel-l">${opts}</select><label>الكمية</label><input id="lq" type="number" inputmode="numeric" value="1"><label>السبب</label><input id="lr" placeholder="كسر / تالف / عينة"><label>التاريخ</label><input id="ld" type="date" value="${today()}"><button onclick="addL()">تسجيل هالك</button></div>
+ <div class="card"><b>آخر الهوالك</b>${[...lossesReal()].reverse().slice(0,20).map(l=>`<div class="row"><span>${esc(l.d)} ${esc(pname(P(l.pid)))}<br><span class="mut">${esc(l.r)}</span></span><span>-${l.q} <button class="sm" onclick="del('losses','${l.id}')">حذف</button></span></div>`).join('')}</div>`:'<div class="card">ضيف منتج الأول.</div>';
+ return h},
+exp(){
+ const[a,b]=rng();const tot=D.expenses.filter(e=>(!a||e.d>=a)&&(!b||e.d<=b)).reduce((t,e)=>t+n(e.amt),0);
+ return `<div class="card"><div class="priv">⚠️ لو سجلت شحن المورد في "شحنة" (المخزن) متسجلوش هنا تاني. وسجله هنا بس لو عايز تخصمه كله دلوقتي من غير توزيع.</div><label>اسم المصروف</label><input id="en" placeholder="إعلانات / تغليف / مواصلات"><div class="grid"><div><label>المبلغ</label><input id="ea" type="number" inputmode="decimal"></div><div><label>التاريخ</label><input id="ed" type="date" value="${today()}"></div></div><label>ملاحظة (اختياري)</label><input id="eno"><button onclick="addE()">تسجيل المصروف</button></div>
+ <div class="card"><div class="tabs">${[['day','اليوم'],['month','الشهر'],['year','السنة'],['all','الكل']].map(r=>`<button class="${range===r[0]?'on':''}" onclick="range='${r[0]}';render()">${r[1]}</button>`).join('')}</div><div class="row"><b>إجمالي المصروفات</b><b>${fm(tot)} ج</b></div>
+ ${[...D.expenses].sort((x,y)=>y.d<x.d?-1:1).slice(0,60).map(e=>`<div class="row"><span>${esc(e.d)} ${esc(e.n)}${e.note?'<br><span class=mut>'+esc(e.note)+'</span>':''}</span><span>${fm(e.amt)} <button class="sm" onclick="del('expenses','${e.id}')">حذف</button></span></div>`).join('')||'<div class="mut">مفيش مصروفات لسه</div>'}</div>`},
+rep(){
+ const ms=monthsList();if(!RM||ms.indexOf(RM)<0)RM=ms[0];
+ const a=RM.split('-').map(Number),yy=a[0],mo=a[1];
+ const from=RM+'-01',to=RM+'-31',inR=d=>!!d&&d>=from&&d<=to;
+ const sl=D.sales.filter(x=>inR(x.d)),rs=D.restocks.filter(x=>inR(x.d)),ls=lossesReal().filter(x=>inR(x.d)),es=D.expenses.filter(x=>inR(x.d));
+ const s=stats(from,to);
+ const dates=[...sl,...rs,...ls,...es].map(x=>x.d).sort();
+ const d0=dates[0],d1=dates[dates.length-1];
+ const per=!dates.length?'مفيش حركات الشهر ده':(d0===d1?'الفترة: '+dLabel(d0):'الفترة: من '+dLabel(d0)+' إلى '+dLabel(d1));
+ const orders=new Set(sl.map(x=>x.oid||x.id)).size;
+ const byP={};sl.forEach(x=>{const o=byP[x.pid]||(byP[x.pid]={q:0,rev:0,prof:0,un:false,ord:new Set()});o.q+=n(x.q);o.rev+=n(x.price)*n(x.q);o.prof+=(n(x.price)-n(x.cost))*n(x.q);o.ord.add(x.oid||x.id);if(uv(x.cost)===null)o.un=true});
+ const items=Object.keys(byP).map(k=>({pid:k,q:byP[k].q,rev:byP[k].rev,prof:byP[k].prof,un:byP[k].un,oc:byP[k].ord.size}));
+ const top=[...items].sort((x,y)=>y.q-x.q).slice(0,5);
+ const rsBy={};rs.forEach(r=>{const o=rsBy[r.pid]||(rsBy[r.pid]={t:0,q:0});o.t++;o.q+=n(r.q)});
+ const lsBy={};ls.forEach(l=>{const o=lsBy[l.pid]||(lsBy[l.pid]={q:0,v:0});o.q+=n(l.q);o.v+=n(l.cost)*n(l.q)});
+ const exBy={};es.forEach(e=>{const k=String(e.n||'من غير اسم');const o=exBy[k]||(exBy[k]={a:0,c:0});o.a+=n(e.amt);o.c++});
+ const empty=!D.sales.length&&!D.restocks.length&&!lossesReal().length&&!D.expenses.length;
+ let h='<div class="card"><label style="margin-top:0">الشهر</label><select onchange="RM=this.value;render()">'+ms.map(k=>'<option value="'+k+'"'+(k===RM?' selected':'')+'>'+mLabel(k)+'</option>').join('')+'</select><div class="mut" style="margin-top:8px">'+per+'</div></div>';
+ if(empty)return h+'<div class="card">لسه مفيش بيانات. سجّل طلبات وتوريد وهوالك ومصروفات، والتقرير هيظهر هنا لوحده.</div>';
+ h+='<div class="card"><div class="mut">'+(s.unk?'صافي ربح مبدئي (فيه تكلفة ناقصة)':'صافي ربح الشهر')+'</div><div class="big '+(s.profit<0?'red':'grn')+'">'+fm(s.profit)+' ج</div><div class="mut">بعد خصم التكلفة والشحن والهوالك والمصروفات</div></div>';
+ h+='<div class="card"><b>المبيعات</b>'
+  +'<div class="row"><span>عدد الطلبات</span><b>'+fm(orders)+'</b></div>'
+  +'<div class="row"><span>عدد القطع المباعة</span><b>'+fm(s.cnt)+'</b></div>'
+  +'<div class="row"><span>إجمالي المبيعات</span><b>'+fm(s.rev)+' ج</b></div>'
+  +'<div class="row"><span>متوسط الطلب</span><b>'+fm(orders?s.rev/orders:0)+' ج</b></div>'
+  +(s.shipIn?'<div class="row"><span>شحن محصّل من العملاء</span><b>'+fm(s.shipIn)+' ج</b></div>':'')
+  +'<div class="row"><span>تكلفة البضاعة المباعة</span><b>- '+fm(s.cogs)+' ج</b></div>'
+  +(s.shipCost?'<div class="row"><span>مصاريف شحن</span><b>- '+fm(s.shipCost)+' ج</b></div>':'')+'</div>';
+ h+='<div class="card"><b>أكتر 5 أصناف مبيعاً</b>'+(top.length?top.map((o,i)=>{const r=rsBy[o.pid]||{t:0,q:0};
+  return '<div class="row"><span><b>'+(i+1)+'.</b> '+esc(pname(P(o.pid)))+'<br><span class="mut">'+fm(o.q)+' قطعة · '+fm(o.rev)+' ج · في '+fm(o.oc)+' طلب</span><br><span class="mut">توريد: '+(r.t?tLabel(r.t)+' ('+fm(r.q)+' قطعة)':'مفيش توريد الشهر ده')+'</span></span><span style="text-align:left;white-space:nowrap"><span class="mut">ربح</span><br><b class="'+(o.prof<0?'red':'grn')+'" style="font-size:14px">'+fm(o.prof)+(o.un?' ⚠️':'')+'</b></span></div>'}).join(''):'<div class="mut">مفيش مبيعات الشهر ده</div>')+'</div>';
+ h+='<div class="card"><b>تفصيل المبيعات بالأصناف</b>'+(items.length?[...items].sort((x,y)=>y.rev-x.rev).map(o=>'<div class="row"><span>'+esc(pname(P(o.pid)))+'<br><span class="mut">'+fm(o.q)+' قطعة · '+fm(o.oc)+' طلب</span></span><span style="text-align:left;white-space:nowrap">'+fm(o.rev)+' ج<br><span class="mut">ربح '+fm(o.prof)+(o.un?' ⚠️':'')+'</span></span></div>').join(''):'<div class="mut">مفيش</div>')+'</div>';
+ h+='<div class="card"><b>الهوالك</b>'
+  +'<div class="row"><span>عدد الحركات</span><b>'+fm(ls.length)+'</b></div>'
+  +'<div class="row"><span>عدد القطع</span><b>'+fm(ls.reduce((t,l)=>t+n(l.q),0))+'</b></div>'
+  +'<div class="row"><span>قيمة الهوالك</span><b class="red">'+fm(s.loss)+' ج</b></div>'
+  +Object.keys(lsBy).map(k=>'<div class="row"><span>'+esc(pname(P(k)))+'</span><span style="text-align:left">'+fm(lsBy[k].q)+' قطعة<br><span class="mut">'+fm(lsBy[k].v)+' ج</span></span></div>').join('')
+  +(ls.length?'<div class="mut" style="margin-top:10px">التفاصيل</div>'+[...ls].sort((x,y)=>y.d<x.d?-1:1).slice(0,40).map(l=>'<div class="row"><span>'+dLabel(l.d)+' · '+esc(pname(P(l.pid)))+(l.r?'<br><span class="mut">'+esc(l.r)+'</span>':'')+'</span><span class="red">'+fm(l.q)+' قطعة</span></div>').join(''):'<div class="mut">مفيش هوالك الشهر ده</div>')+'</div>';
+ h+='<div class="card"><b>المصروفات</b>'
+  +'<div class="row"><span>الإجمالي</span><b class="red">'+fm(s.exp)+' ج</b></div>'
+  +Object.keys(exBy).map(k=>'<div class="row"><span>'+esc(k)+(exBy[k].c>1?' <span class="mut">('+fm(exBy[k].c)+' مرات)</span>':'')+'</span><b>'+fm(exBy[k].a)+' ج</b></div>').join('')
+  +(es.length?'<div class="mut" style="margin-top:10px">التفاصيل</div>'+[...es].sort((x,y)=>y.d<x.d?-1:1).slice(0,40).map(e=>'<div class="row"><span>'+dLabel(e.d)+' · '+esc(e.n)+(e.note?'<br><span class="mut">'+esc(e.note)+'</span>':'')+'</span><b>'+fm(e.amt)+'</b></div>').join(''):'<div class="mut">مفيش مصروفات الشهر ده</div>')+'</div>';
+ h+='<div class="card"><div class="mut">مصروفات عامة زي الإعلانات والتغليف داخلة في صافي ربح الشهر هنا. ربح كل طلب لوحده في تاب المبيعات مش بيخصمها.</div></div>';
+ return h},
+more(){return `<div class="card"><b>أسعار الشحن</b>${D.ship.map((s,i)=>`<div class="row"><span>${esc(s.n)}</span><span>${s.p} <button class="sm" onclick="D.ship.splice(${i},1);save();render()">حذف</button></span></div>`).join('')}
+ <label>اسم المنطقة</label><input id="shn"><label>السعر</label><input id="shp" type="number" inputmode="decimal"><button onclick="addShip()">إضافة سعر شحن</button></div>
+ <div class="card"><b>نسخة احتياطية</b><div class="priv">🔒 النسخة فيها كل اللي كتبته، حتى أسماء العملاء. احفظها كملف خاص (في تطبيق الملفات أو iCloud Drive) ومتبعتهاش في شات ولا لحد.</div><div class="mut">آخر نسخة: ${D.lastBackup?esc(D.lastBackup):'لسه ما اتعملتش'}</div><button onclick="exp()">حفظ نسخة احتياطية (ملف)</button><label>استرجاع من ملف</label><input id="imp" type="file" accept=".json,application/json" onchange="imp(this)"></div></div>`}
+};
+function addE(){const nm=$('#en').value.trim(),amt=n($('#ea').value);if(!nm||amt<=0)return alert('اكتب الاسم والمبلغ');D.expenses.push({id:uid(),d:$('#ed').value||today(),n:nm,amt,note:$('#eno').value});save();render()}
+function addMulti(){const rows=ML.filter(m=>m.pid&&n(m.q)>0);if(!rows.length)return alert('اكتب الكمية');
+ const ship=n(MS.ship),d=$('#mdate').value||today();
+ const w=m=>MS.mode==='v'?n(m.q)*n(m.c):n(m.q);const tw=rows.reduce((t,m)=>t+w(m),0);
+ if(ship>0&&tw<=0)return alert('اكتب تكلفة القطع عشان التوزيع على القيمة');
+ const out=rows.map(m=>{const share=ship>0?ship*w(m)/tw:0;const unit=uv(m.c)===null?null:f(n(m.c)+share/n(m.q));return{m,unit,share}});
+ const msg=out.map(o=>pname(P(o.m.pid))+': '+(o.unit===null?'التكلفة مش معروفة':o.unit+' للقطعة (شحن '+f(o.share)+')')).join('\n');
+ if(!confirm('هيتسجل:\n'+msg+'\nتكمل؟'))return;
+ out.forEach(o=>{D.restocks.push({id:uid(),d,pid:o.m.pid,q:n(o.m.q),cost:o.unit});const p=P(o.m.pid);if(o.unit!==null&&o.unit>0&&o.unit!==p.cost&&confirm('تحدّث تكلفة '+pname(p)+' إلى '+o.unit+'؟'))p.cost=o.unit});
+ ML=[{pid:D.products[0].id,q:'',c:''}];MS.ship='';save();render()}
+function fillR(){const p=P($('#sel-r').value);if(p)$('#rc').value=p.cost??''}
+function addOrder(){const rows=OL.filter(l=>l.pid&&n(l.q)>0);if(!rows.length)return alert('اكتب الكمية');
+ const need={};rows.forEach(l=>need[l.pid]=(need[l.pid]||0)+n(l.q));
+ for(const pid in need){if(need[pid]>stock(pid)&&!confirm('الكمية المطلوبة من '+pname(P(pid))+' ('+need[pid]+') أكبر من الرصيد ('+stock(pid)+'). تكمل؟'))return}
+ const oid=uid(),d=OS.d||today();
+ rows.forEach(l=>{const p=P(l.pid);D.sales.push({id:uid(),oid,d,pid:l.pid,q:n(l.q),price:n(l.price===''?p.price:l.price),cost:uv(p.cost),cust:OS.cust})});
+ OL=[{pid:D.products[0].id,q:'1',price:D.products[0].price}];OS={cust:'',d:''};save();render()}
+function delOrder(k){if(!confirm('حذف الطلب كله؟'))return;D.sales=D.sales.filter(s=>(s.oid||s.id)!==k);save();render()}
+function editSize(id){const p=P(id);const v=prompt('الحجم (مثلا 125 مل). سيبه فاضي للمسح',p.size||'');if(v===null)return;p.size=v.trim();save();render()}
+function editForm(){const p=P(EDIT);if(!p){EDIT=null;return ''}
+ const q=stock(p.id);
+ return `<div class="card"><b>تعديل الصنف</b>
+ <label>اسم المنتج</label><input id="epn" value="${esc(p.name)}">
+ <label>الحجم (اختياري، مثلا 125 مل)</label><input id="epsz" value="${esc(p.size||'')}">
+ <div class="grid"><div><label>سعر التكلفة</label><input id="epc" type="number" inputmode="decimal" value="${p.cost===null||p.cost===undefined?'':p.cost}"></div><div><label>سعر البيع</label><input id="epp" type="number" inputmode="decimal" value="${p.price||''}"></div></div>
+ <div class="grid"><div><label>الكمية الحالية</label><input id="epq" type="number" inputmode="numeric" value="${q}"></div><div><label>تنبيه لما يقل عن</label><input id="epm" type="number" inputmode="numeric" value="${p.min===null||p.min===undefined?'':p.min}"></div></div>
+ <div class="mut">لو غيّرت الكمية، الفرق يتسجل حركة جرد لوحده (زيادة توريد أو نقص هالك). الحركات القديمة ما تتغيرش ولا تتمسح.</div>
+ <button onclick="saveEdit()">حفظ التعديل</button>
+ <button class="sec" onclick="EDIT=null;render()">إلغاء</button></div>`}
+function saveEdit(){const p=P(EDIT);if(!p)return;
+ const nmv=$('#epn').value.trim();if(!nmv)return alert('اكتب اسم المنتج');
+ const want=Math.round(n($('#epq').value));if(want<0)return alert('الكمية مينفعش تكون أقل من صفر');
+ p.name=nmv;p.size=$('#epsz').value.trim();p.cost=uv($('#epc').value);p.price=n($('#epp').value);p.min=uv($('#epm').value);
+ const diff=want-stock(p.id);
+ if(diff>0)D.restocks.push({id:uid(),d:today(),pid:p.id,q:diff,cost:null,tag:'جرد'});
+ if(diff<0)D.losses.push({id:uid(),d:today(),pid:p.id,q:-diff,r:'جرد',cost:uv(p.cost),tag:'جرد'});
+ EDIT=null;save();render()}
+function addP(){const name=$('#pn').value.trim();if(!name)return alert('اكتب الاسم');const id=uid();
+ D.products.push({id,name,size:$('#psz').value.trim(),cost:uv($('#pc').value),price:n($('#pp').value),min:n($('#pm').value)});
+ if(n($('#pq').value)>0)D.restocks.push({id:uid(),d:today(),pid:id,q:n($('#pq').value),cost:uv($('#pc').value)});
+ sub.stock='list';save();render()}
+function addR(){const pid=$('#sel-r').value,q=n($('#rq').value);if(q<=0)return alert('اكتب الكمية');const c=uv($('#rc').value);
+ D.restocks.push({id:uid(),d:$('#rd').value||today(),pid,q,cost:c});
+ const p=P(pid);if(c!==null&&c>0&&c!==p.cost&&confirm('تحدّث سعر تكلفة المنتج إلى '+c+'؟'))p.cost=c;save();render()}
+function addL(){const pid=$('#sel-l').value,q=n($('#lq').value);if(q<=0)return;D.losses.push({id:uid(),d:$('#ld').value||today(),pid,q,r:$('#lr').value,cost:uv(P(pid).cost)});save();render()}
+function addShip(){const nn=$('#shn').value.trim();if(!nn)return;D.ship.push({n:nn,p:n($('#shp').value)});save();render()}
+function del(k,id){if(!confirm('متأكد؟'))return;D[k]=D[k].filter(x=>x.id!==id);save();render()}
+function delP(id){if(!confirm('حذف المنتج وكل حركاته؟'))return;D.products=D.products.filter(p=>p.id!==id);['restocks','sales','losses'].forEach(k=>D[k]=D[k].filter(x=>x.pid!==id));save();render()}
+async function exp(){const name='makhzan2-'+today()+'.json';const blob=new Blob([JSON.stringify(D)],{type:'application/json'});
+ const file=new File([blob],name,{type:'application/json'});
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});D.lastBackup=today();save();render();return}}catch(e){if(e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();D.lastBackup=today();save();render()}
+function imp(el){const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.products)throw 0;x.expenses=x.expenses||[];if(confirm('هيستبدل البيانات الحالية. تكمل؟')){D=x;save();render()}}catch(e){alert('الملف غير صالح')}};r.readAsText(el.files[0])}
+// ===== أسماء أصناف كوزماتكس ماركت: تتحط مرة واحدة بس على الجهاز (من غير كميات ولا أسعار) =====
+const SEED_K='makhzan2_names_2026_12_13';
+const SEED_NAMES=[
+"10 مل بامب معدن جولد",
+"10 مل بامب معدن سيلفر",
+"5 مل بامب معدن جولد",
+"اسبلاش 125 مل",
+"اسبلاش 220 مل",
+"ايرليس 10 مل",
+"ايرليس 15 مل",
+"ايرليس 30 مل",
+"ايرليس 5 مل",
+"ايرليس 50 مل",
+"برطمان بلاستيك 100 جرام",
+"برطمان بلاستيك 20 جرام",
+"برطمان بلاستيك 30 جرام",
+"برطمان بلاستيك 50 جرام",
+"برطمان زجاج 10 جرام أسود",
+"برطمان زجاج 10 جرام جولد",
+"برطمان زجاج 20 جرام جولد",
+"برطمان زجاج 30 جرام أسود",
+"برطمان زجاج 30 جرام جولد",
+"برطمان زجاج 50 جرام أبيض",
+"بليه",
+"بليه 8 مل",
+"تيستر زجاج 3 مل دهبي",
+"دراي اويل 30 مل",
+"رول اون 60 مل",
+"ريشه 3 مل",
+"سبراي 10 مل اسود",
+"سبراي 10 مل شفاف",
+"سبراي 3 مل اسود",
+"سبراي 3 مل شفاف",
+"سبراي 5 مل اسود",
+"سبراي 5 مل شفاف",
+"سيرم اظافر",
+"سيروم مصنفر 50 مل",
+"عبوة سيليكون 65 مل أبيض",
+"عبوة سيليكون 65 مل بينك",
+"علب اكليرك 5 جرام",
+"قطارة 10 مل",
+"قطارة 20 مل",
+"قطارة 30 مل شفاف",
+"قطارة 30 مل عسلي",
+"قطارة 5 مل شفاف",
+"قطارة 5 مل عسلي",
+"قطارة 50 مل شفاف",
+"قطارة 50 مل عسلي",
+"ليب جلوس 1.5 مل",
+"ماسكرا 10 مل غطا ابيض",
+"ماسكرا 10 مل غطا اسود"
+];
+(function(){try{
+ if(localStorage.getItem(SEED_K))return;
+ if(!Array.isArray(D.products))D.products=[];
+ const nm=s=>String(s||'').replace(/\s+/g,' ').trim();
+ const have=new Set(D.products.map(p=>nm(p.name)));
+ let added=0;
+ SEED_NAMES.forEach(n=>{if(!have.has(nm(n))){D.products.push({id:uid(),name:n,size:'',cost:null,price:0,min:null});have.add(nm(n));added++}});
+ if(added)save();
+ localStorage.setItem(SEED_K,'1');
+}catch(e){}})();
+// ===== أسعار بيع أصناف كوزماتكس ماركت من كتالوجه: سعر البيع بس، من غير تكلفة ولا كميات =====
+const PRICE_K='makhzan2_prices_2026_12_13';
+const PRICE_MAP={"تيستر زجاج 3 مل دهبي":56,"10 مل بامب معدن جولد":66,"10 مل بامب معدن سيلفر":66,"5 مل بامب معدن جولد":60,"سبراي 10 مل شفاف":34,"سبراي 10 مل اسود":34,"سبراي 5 مل شفاف":30,"سبراي 5 مل اسود":30,"سبراي 3 مل شفاف":27,"سبراي 3 مل اسود":27,"قطارة 5 مل شفاف":13,"قطارة 10 مل":13,"قطارة 20 مل":16,"قطارة 30 مل شفاف":17,"قطارة 5 مل عسلي":13,"قطارة 30 مل عسلي":17,"قطارة 50 مل شفاف":19,"قطارة 50 مل عسلي":19,"رول اون 60 مل":14,"ليب جلوس 1.5 مل":70,"بليه":4,"بليه 8 مل":4.5,"ريشه 3 مل":11,"برطمان زجاج 10 جرام أسود":12,"برطمان زجاج 10 جرام جولد":14.5,"برطمان زجاج 20 جرام جولد":18,"برطمان زجاج 30 جرام أسود":18,"برطمان زجاج 30 جرام جولد":19.5,"برطمان زجاج 50 جرام أبيض":20,"برطمان بلاستيك 20 جرام":6,"برطمان بلاستيك 30 جرام":6.5,"برطمان بلاستيك 50 جرام":8.5,"برطمان بلاستيك 100 جرام":9,"ماسكرا 10 مل غطا اسود":18,"ماسكرا 10 مل غطا ابيض":18,"سيرم اظافر":20,"عبوة سيليكون 65 مل أبيض":19,"عبوة سيليكون 65 مل بينك":19,"علب اكليرك 5 جرام":4,"ايرليس 5 مل":20,"ايرليس 10 مل":21,"ايرليس 15 مل":26,"ايرليس 30 مل":27,"ايرليس 50 مل":29,"اسبلاش 125 مل أبيض":17,"اسبلاش 125 مل أسود":17,"اسبلاش 220 مل أبيض":18,"اسبلاش 220 مل أسود":18,"اسبلاش 125 مل":17,"اسبلاش 220 مل":18,"سيروم مصنفر 50 مل":31,"دراي اويل 30 مل":23};
+const SIZE_MAP={"تيستر زجاج 3 مل دهبي":"عبوة 6 قطع","10 مل بامب معدن جولد":"عبوة 6 قطع","10 مل بامب معدن سيلفر":"عبوة 6 قطع","5 مل بامب معدن جولد":"عبوة 6 قطع","سبراي 10 مل شفاف":"باكت 6 قطع","سبراي 10 مل اسود":"باكت 6 قطع","سبراي 5 مل شفاف":"باكت 6 قطع","سبراي 5 مل اسود":"باكت 6 قطع","سبراي 3 مل شفاف":"باكت 6 قطع","سبراي 3 مل اسود":"باكت 6 قطع","ليب جلوس 1.5 مل":"باكت 6 قطع","بليه":"3 مل"};
+(function(){try{
+ if(localStorage.getItem(PRICE_K))return;
+ if(!Array.isArray(D.products))D.products=[];
+ const nm=s=>String(s||'').replace(/\s+/g,' ').trim();
+ let ch=false;
+ D.products.forEach(p=>{const k=nm(p.name);
+  if(Object.prototype.hasOwnProperty.call(PRICE_MAP,k)&&!(p.price>0)){p.price=PRICE_MAP[k];ch=true}
+  if(SIZE_MAP[k]&&!nm(p.size)){p.size=SIZE_MAP[k];ch=true}
+ });
+ if(ch)save();
+ localStorage.setItem(PRICE_K,'1');
+}catch(e){}})();
+// ===== دمج السبلاش: صنف واحد لكل حجم من غير لون الغطا (125 و220) =====
+const SPLASH_K='makhzan2_splash_merge_2026_12_15';
+(function(){try{
+ if(localStorage.getItem(SPLASH_K))return;
+ if(!Array.isArray(D.products))return;
+ const nm=s=>String(s||'').replace(/\s+/g,' ').trim();
+ const nrm=s=>String(s||'').replace(/[\u064B-\u0652\u0670\u0640]/g,'')
+  .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+  .replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632))
+  .replace(/\s+/g,' ').trim().toLowerCase();
+ let ch=false;
+ ['125','220'].forEach(sz=>{
+  const target='اسبلاش '+sz+' مل';
+  const arr=D.products.filter(p=>{const k=nrm(p.name);return k.indexOf('سبلاش')>=0&&k.indexOf(sz)>=0});
+  if(!arr.length)return;
+  const keep=arr.filter(p=>nm(p.name)===target)[0]||arr[0];
+  arr.forEach(p=>{if(p.id===keep.id)return;
+   ['restocks','sales','losses'].forEach(k=>{(D[k]||[]).forEach(r=>{if(r.pid===p.id)r.pid=keep.id})});
+   if(!(keep.price>0)&&p.price>0)keep.price=p.price;
+   if(!(keep.cost>0)&&p.cost>0)keep.cost=p.cost;
+   D.products=D.products.filter(x=>x.id!==p.id);ch=true});
+  if(nm(keep.name)!==target){keep.name=target;ch=true}
+ });
+ if(ch)save();
+ localStorage.setItem(SPLASH_K,'1');
+}catch(e){}})();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+render();
+</script></body></html>
