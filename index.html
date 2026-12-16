@@ -33,9 +33,10 @@ nav a.on{color:var(--gold)}
 <nav id="nav"></nav><main id="app"></main>
 <script>
 const K='makhzan2_v1';
-const def={products:[],restocks:[],sales:[],losses:[],ship:[],expenses:[],lastBackup:null};
+const def={products:[],restocks:[],sales:[],losses:[],ship:[],expenses:[],archive:[],lastBackup:null};
 let D=JSON.parse(localStorage.getItem(K)||'null')||JSON.parse(JSON.stringify(def));
 D.expenses=D.expenses||[];
+D.archive=Array.isArray(D.archive)?D.archive:[];
 const save=()=>localStorage.setItem(K,JSON.stringify(D));
 const $=s=>document.querySelector(s);
 const n=v=>Number(v)||0;
@@ -66,7 +67,7 @@ function stats(from,to){
 const tabs=[['home','الرئيسية','📊'],['sales','مبيعات','🛒'],['stock','المخزن','📦'],['exp','مصروفات','💸'],['rep','تقرير','📄'],['more','المزيد','⚙️']];
 let tab='home',sub={stock:'list',more:'ship'},range='month';
 function nav(){$('#nav').innerHTML=tabs.map(t=>`<a class="${tab===t[0]?'on':''}" onclick="go('${t[0]}')"><b>${t[2]}</b>${t[1]}</a>`).join('')}
-function go(t){tab=t;render();scrollTo(0,0)}
+function go(t){tab=t;if(t!=='more')CF=false;render();scrollTo(0,0)}
 function rng(){const t=today();if(range==='day')return[t,t];if(range==='month')return[t.slice(0,8)+'01',t];if(range==='year')return[t.slice(0,5)+'01-01',t];return[null,null]}
 function render(){if(ML[0]&&!ML[0].pid&&D.products.length)ML[0].pid=D.products[0].id;if(OL[0]&&!OL[0].pid&&D.products.length){OL[0].pid=D.products[0].id;OL[0].price=D.products[0].price}nav();$('#ttl').textContent={home:'ملخص الأرباح',sales:'المبيعات',stock:'المخزن',exp:'المصروفات العامة',rep:'التقرير الشهري',more:'الشحن والنسخ الاحتياطي'}[tab];$('#app').innerHTML=V[tab]()}
 let EDIT=null;
@@ -84,6 +85,41 @@ function monthsList(){const ds=[...D.sales,...D.restocks,...D.losses,...D.expens
  for(let i=0;i<360;i++){const k=y+'-'+String(m).padStart(2,'0');out.push(k);if(k>=last)break;m++;if(m>12){m=1;y++}}
  return out.reverse()}
 let RM=null;
+let CF=false;
+function arcTotals(){const a=Array.isArray(D.archive)?D.archive:[];const t={restocks:0,sales:0,losses:0,expenses:0,all:0,last:null,batches:a.length};
+ a.forEach(b=>{['restocks','sales','losses','expenses'].forEach(k=>t[k]+=((b[k]||[]).length))});
+ t.all=t.restocks+t.sales+t.losses+t.expenses;t.last=a.length?(a[a.length-1].at||null):null;return t}
+function arcCard(){const c={sales:D.sales.length,restocks:D.restocks.length,losses:D.losses.length,expenses:D.expenses.length};
+ const live=c.sales+c.restocks+c.losses+c.expenses;const t=arcTotals();
+ let h='<div class="card"><b>تصفير الحسابات</b><div class="mut" style="margin-top:6px">بينقل المبيعات والتوريدات والهوالك والمصروفات كلها للأرشيف، وكل الأرقام بتبقى صفر. الأصناف وأسماؤها وأسعارها وتكاليفها بتفضل زي ما هي. الكمية الحالية لكل صنف هتبقى صفر لأنها بتتحسب من الحركات.</div>';
+ if(live){
+  if(CF){
+   h+='<div class="warn">⚠️ هيتم مسح '+fm(live)+' حركة: '+fm(c.sales)+' مبيعة، '+fm(c.restocks)+' توريد، '+fm(c.losses)+' هالك، '+fm(c.expenses)+' مصروف. الحركات هتتحفظ في الأرشيف وترجع بزرار «رجّع الحركات».</div>'
+    +'<button style="background:var(--red);color:#000" onclick="doClear()">أيوه، امسح '+fm(live)+' حركة</button><button class="sec" onclick="CF=false;render()">إلغاء</button>';
+  }else{
+   h+='<div class="mut" style="margin-top:8px">اللي هيتمسح دلوقتي:</div>'
+    +'<div class="row"><span>عدد المبيعات</span><b>'+fm(c.sales)+'</b></div>'
+    +'<div class="row"><span>عدد التوريدات</span><b>'+fm(c.restocks)+'</b></div>'
+    +'<div class="row"><span>عدد الهوالك</span><b>'+fm(c.losses)+'</b></div>'
+    +'<div class="row"><span>عدد المصروفات</span><b>'+fm(c.expenses)+'</b></div>'
+    +'<button onclick="CF=true;render()">امسح كل الحركات</button>';
+  }
+ }else{
+  h+='<div class="mut" style="margin-top:8px">مفيش حركات مسجلة. كل الأرقام صفر أصلاً.</div>';
+ }
+ if(t.all)h+='<div class="row" style="margin-top:10px"><span>في الأرشيف<br><span class="mut">'+fm(t.all)+' حركة'+(t.last?' · '+dLabel(t.last):'')+(t.batches>1?' · '+fm(t.batches)+' تصفير':'')+'</span></span><span style="text-align:left"><button class="sec" style="width:auto;margin:0;padding:8px 12px" onclick="doRestore()">رجّع الحركات</button></span></div>';
+ return h+'</div>'}
+function doClear(){const live=D.sales.length+D.restocks.length+D.losses.length+D.expenses.length;
+ if(!live){CF=false;render();return}
+ if(!confirm('تأكيد أخير: مسح '+live+' حركة من الحسابات؟ هتتحفظ في الأرشيف وتقدر ترجعها من زرار «رجّع الحركات».'))return;
+ D.archive=Array.isArray(D.archive)?D.archive:[];
+ D.archive.push({at:today(),restocks:D.restocks.slice(),sales:D.sales.slice(),losses:D.losses.slice(),expenses:D.expenses.slice()});
+ D.restocks=[];D.sales=[];D.losses=[];D.expenses=[];CF=false;save();render()}
+function doRestore(){const a=Array.isArray(D.archive)?D.archive:[];const t=arcTotals();
+ if(!t.all){save();render();return}
+ if(!confirm('هترجع '+t.all+' حركة زي ما كانت بالظبط (نفس الترتيب ونفس الأرقام)؟'))return;
+ a.forEach(b=>{['restocks','sales','losses','expenses'].forEach(k=>{(b[k]||[]).forEach(r=>{if(!D[k].some(x=>x.id===r.id))D[k].push(r)})})});
+ D.archive=[];save();render()}
 const V={
 home(){const[a,b]=rng();const s=stats(a,b);
  const low=D.products.filter(p=>stock(p.id)<=n(p.min||3));
@@ -181,6 +217,7 @@ rep(){
  return h},
 more(){return `<div class="card"><b>أسعار الشحن</b>${D.ship.map((s,i)=>`<div class="row"><span>${esc(s.n)}</span><span>${s.p} <button class="sm" onclick="D.ship.splice(${i},1);save();render()">حذف</button></span></div>`).join('')}
  <label>اسم المنطقة</label><input id="shn"><label>السعر</label><input id="shp" type="number" inputmode="decimal"><button onclick="addShip()">إضافة سعر شحن</button></div>
+ ${arcCard()}
  <div class="card"><b>نسخة احتياطية</b><div class="priv">🔒 النسخة فيها كل اللي كتبته، حتى أسماء العملاء. احفظها كملف خاص (في تطبيق الملفات أو iCloud Drive) ومتبعتهاش في شات ولا لحد.</div><div class="mut">آخر نسخة: ${D.lastBackup?esc(D.lastBackup):'لسه ما اتعملتش'}</div><button onclick="exp()">حفظ نسخة احتياطية (ملف)</button><label>استرجاع من ملف</label><input id="imp" type="file" accept=".json,application/json" onchange="imp(this)"></div></div>`}
 };
 function addE(){const nm=$('#en').value.trim(),amt=n($('#ea').value);if(!nm||amt<=0)return alert('اكتب الاسم والمبلغ');D.expenses.push({id:uid(),d:$('#ed').value||today(),n:nm,amt,note:$('#eno').value});save();render()}
@@ -235,7 +272,7 @@ async function exp(){const name='makhzan2-'+today()+'.json';const blob=new Blob(
  const file=new File([blob],name,{type:'application/json'});
  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});D.lastBackup=today();save();render();return}}catch(e){if(e.name==='AbortError')return}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();D.lastBackup=today();save();render()}
-function imp(el){const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.products)throw 0;x.expenses=x.expenses||[];if(confirm('هيستبدل البيانات الحالية. تكمل؟')){D=x;save();render()}}catch(e){alert('الملف غير صالح')}};r.readAsText(el.files[0])}
+function imp(el){const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.products)throw 0;x.expenses=x.expenses||[];x.archive=Array.isArray(x.archive)?x.archive:[];['restocks','sales','losses','ship'].forEach(k=>{if(!Array.isArray(x[k]))x[k]=[]});if(confirm('هيستبدل البيانات الحالية. تكمل؟')){D=x;save();render()}}catch(e){alert('الملف غير صالح')}};r.readAsText(el.files[0])}
 // ===== أسماء أصناف كوزماتكس ماركت: تتحط مرة واحدة بس على الجهاز (من غير كميات ولا أسعار) =====
 const SEED_K='makhzan2_names_2026_12_13';
 const SEED_NAMES=[
