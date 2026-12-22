@@ -233,28 +233,37 @@ hist(){
  const rs=D.restocks.map((r,i)=>({r,i})).filter(x=>x.r.pid===p.id).sort((a,b)=>a.r.d===b.r.d?(b.i-a.i):((a.r.d||'')<(b.r.d||'')?1:-1));
  const qty=sl.reduce((t,x)=>t+n(x.s.q),0);
  const rev=sl.reduce((t,x)=>t+n(x.s.price)*n(x.s.q),0);
- const prof=sl.reduce((t,x)=>t+(n(x.s.price)-n(x.s.cost))*n(x.s.q),0);
- const unkc=sl.filter(x=>uv(x.s.cost)===null).length;
- const mg=rev?f(prof/rev*100):0;
+ const known=sl.filter(x=>uv(x.s.cost)!==null);
+ const unkc=sl.length-known.length;
+ const allKnown=unkc===0;
+ const knRev=known.reduce((t,x)=>t+n(x.s.price)*n(x.s.q),0);
+ const knProf=known.reduce((t,x)=>t+(n(x.s.price)-n(x.s.cost))*n(x.s.q),0);
+ const knMg=knRev?f(knProf/knRev*100):null;
+ const prof=allKnown?knProf:null;
+ const mg=(allKnown&&rev)?f(knProf/rev*100):null;
+ const knLine=known.length?(fm(knProf)+' ج مكسب من '+fm(known.length)+' مبيعة تكلفتها معروفة'+(knMg!==null?' ('+knMg+'% من '+fm(knRev)+' ج)':'')):'مفيش مبيعة واحدة تكلفتها معروفة';
  const rq=rs.reduce((t,x)=>t+n(x.r.q),0);
  const lastD=sl.length?(sl[0].s.d||''):'';
  const hasCost=(p.cost!==null&&p.cost!==undefined);
  const up=hasCost?f(n(p.price)-n(p.cost)):null;
  const um=(hasCost&&n(p.price))?f(up/n(p.price)*100):null;
- const srows=sl.map(x=>{const s=x.s,tot=n(s.price)*n(s.q),pr=f((n(s.price)-n(s.cost))*n(s.q));
-  return `<div class="srow"><div class="st">${dFull(s.d)}${s.cust?' <span class="mut">· '+esc(s.cust)+'</span>':''}</div><div class="sb"><span>${fm(s.q)} × ${fm(s.price)} = <b>${fm(tot)}</b></span><span class="${pr<0?'red':'grn'}">ربح ${fm(pr)}${uv(s.cost)===null?' ⚠️':''}</span></div></div>`}).join('');
+ const srows=sl.map(x=>{const s=x.s,tot=n(s.price)*n(s.q),kc=uv(s.cost)!==null,pr=kc?f((n(s.price)-n(s.cost))*n(s.q)):null;
+  return `<div class="srow"><div class="st">${dFull(s.d)}${s.cust?' <span class="mut">· '+esc(s.cust)+'</span>':''}</div><div class="sb"><span>${fm(s.q)} × ${fm(s.price)} = <b>${fm(tot)}</b></span><span class="${pr===null?'mut':(pr<0?'red':'grn')}">${pr===null?'ربح مش معروف':'ربح '+fm(pr)}</span></div></div>`}).join('');
  const rrows=rs.map(x=>{const r=x.r,known=uv(r.cost)!==null;
   return `<div class="srow"><div class="st">${dFull(r.d)}${r.tag?' <span class="mut">· '+esc(r.tag)+'</span>':''}</div><div class="sb"><span>${fm(r.q)} × ${known?fm(r.cost):'<span class="mut">تكلفة مش معروفة</span>'}${known?' = <b>'+fm(n(r.cost)*n(r.q))+'</b>':''}</span></div></div>`}).join('');
  return `<div class="hhead"><button class="sec hback" onclick="closeHist()"><span>→</span><span>رجوع للأرصدة</span></button><div class="hname">${esc(p.name)}</div>${p.size?`<div class="mut" style="margin-top:2px">${esc(p.size)}</div>`:''}</div>
  <div class="card"><div class="row"><span>الرصيد الحالي</span><b class="${bal<=n(p.min||3)?'low':''}" style="font-size:22px">${fm(bal)}</b></div>
  <div class="row"><span>سعر التكلفة</span><b>${hasCost?fm(p.cost):'⚠️ مش معروفة'}</b></div>
  <div class="row"><span>سعر البيع</span><b>${n(p.price)?fm(p.price):'—'}</b></div>
- <div class="row"><span>هامش القطعة</span><b class="${up===null?'':(up<0?'red':'grn')}">${up===null?'—':fm(up)+(um!==null?' ('+um+'%)':'')}</b></div></div>
+ <div class="row"><span>هامش القطعة (بالأسعار الحالية)</span><b class="${up===null?'':(up<0?'red':'grn')}">${up===null?'—':fm(up)+(um!==null?' ('+um+'%)':'')}</b></div>
+ <div class="mut" style="margin-top:8px">هامش القطعة = سعر البيع ناقص التكلفة الحالية للقطعة الواحدة. ده مش مكسب المبيعات اللي تحت: المكسب بيتحسب بتكلفة كل مبيعة وقت ما اتسجلت.</div></div>
  <div class="grid kgrid"><div class="kpi"><div class="mut">عدد القطع المباعة</div><div class="kv">${fm(qty)}</div></div>
  <div class="kpi"><div class="mut">إجمالي المبيعات</div><div class="kv">${fm(rev)}</div></div>
- <div class="kpi"><div class="mut">إجمالي المكسب</div><div class="kv ${prof<0?'red':'grn'}">${fm(prof)}</div></div>
- <div class="kpi"><div class="mut">نسبة المكسب</div><div class="kv">${mg}%</div></div></div>
- ${unkc?`<div class="card"><div class="warn">⚠️ فيه ${fm(unkc)} مبيعة تكلفتها مش معروفة، فالمكسب والنسبة ممكن يبقوا أعلى من الحقيقي. كمّل سعر التكلفة من «تعديل».</div></div>`:''}
+ <div class="kpi"><div class="mut">مكسب المبيعات (تاريخي)</div><div class="kv ${prof===null?'':(prof<0?'red':'grn')}">${prof===null?'—':fm(prof)}</div><div class="mut" style="font-size:11px;margin-top:4px">${prof===null?'مش متاح · '+fm(unkc)+' مبيعة من غير تكلفة':'من كل المبيعات المسجلة'}</div></div>
+ <div class="kpi"><div class="mut">نسبة مكسب المبيعات</div><div class="kv">${mg===null?'—':mg+'%'}</div><div class="mut" style="font-size:11px;margin-top:4px">${mg===null?'مش متاحة':'مكسب ÷ مبيعات'}</div></div></div>
+ ${unkc?`<div class="card"><div class="warn">⚠️ ${fm(unkc)} مبيعة من ${fm(sl.length)} اتسجلت من غير تكلفة محفوظة، فمكسبها ونسبتها مش معروفة — مش بنحسبها بتكلفة صفر.</div>
+ <div class="mut" style="margin-top:8px">اللي معروف بس: ${knLine}.</div>
+ <div class="mut" style="margin-top:6px">«تعديل» بيغيّر سعر تكلفة الصنف من دلوقتي وطالع، ومش بيصلّح مبيعات اتسجلت قبل كده من غير تكلفة.</div></div>`:''}
  <div class="card"><div class="row"><span>التوريدات</span><b>${rs.length?fm(rs.length)+' توريد · '+fm(rq)+' قطعة':'مفيش'}</b></div>
  <div class="row"><span>آخر بيع</span><b>${lastD?dFull(lastD):'لسه مفيش'}</b></div></div>
  <div class="card"><b>المبيعات</b><div class="mut">${sl.length?fm(sl.length)+' مبيعة · من الأحدث للأقدم':''}</div>${srows||'<div class="mut" style="padding-top:10px">لسه مفيش مبيعات للصنف ده</div>'}</div>
