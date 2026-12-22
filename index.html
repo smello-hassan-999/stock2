@@ -28,6 +28,10 @@ nav a{flex:1;text-align:center;padding:8px 0 8px;font-size:12px;color:var(--mut)
 nav a.on{color:var(--gold)}
 .tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{margin:0;padding:8px;font-size:14px;background:var(--line);color:var(--tx)}.tabs button.on{background:var(--gold);color:#000}
 .low{color:var(--red)}.warn{margin-top:8px;font-size:13px;color:#ffcc66;line-height:1.5}.priv{font-size:13px;color:#ffcc66;line-height:1.6;margin:8px 0}
+.hhead{padding:4px 0 2px}.hback{width:auto;margin:0 0 12px;padding:8px 14px;font-size:15px;display:inline-flex;align-items:center;gap:8px}.hname{font-size:23px;font-weight:700;line-height:1.35}
+.kpi{background:var(--card);border-radius:14px;padding:12px}.kv{font-size:26px;font-weight:700;margin-top:4px;line-height:1.2}.kgrid{margin:0 0 12px}
+.srow{padding:11px 0;border-bottom:1px solid var(--line)}.srow:last-child{border:0}.st{font-size:13px;color:var(--mut)}.sb{display:flex;justify-content:space-between;gap:8px;font-size:17px;margin-top:5px}
+.prow{flex-wrap:wrap;gap:6px 10px}.pnm{flex:1 1 150px;min-width:0}.pctl{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;margin-inline-start:auto}.pctl .sm{padding:6px 9px;font-size:14px}
 </style></head><body>
 <header id="ttl"></header>
 <nav id="nav"></nav><main id="app"></main>
@@ -69,8 +73,14 @@ let tab='home',sub={stock:'list',more:'ship'},range='month';
 function nav(){$('#nav').innerHTML=tabs.map(t=>`<a class="${tab===t[0]?'on':''}" onclick="go('${t[0]}')"><b>${t[2]}</b>${t[1]}</a>`).join('')}
 function go(t){tab=t;if(t!=='more')CF=false;render();scrollTo(0,0)}
 function rng(){const t=today();if(range==='day')return[t,t];if(range==='month')return[t.slice(0,8)+'01',t];if(range==='year')return[t.slice(0,5)+'01-01',t];return[null,null]}
-function render(){if(ML[0]&&!ML[0].pid&&D.products.length)ML[0].pid=D.products[0].id;if(OL[0]&&!OL[0].pid&&D.products.length){OL[0].pid=D.products[0].id;OL[0].price=D.products[0].price}nav();$('#ttl').textContent={home:'ملخص الأرباح',sales:'المبيعات',stock:'المخزن',exp:'المصروفات العامة',rep:'التقرير الشهري',more:'الشحن والنسخ الاحتياطي'}[tab];$('#app').innerHTML=V[tab]()}
-let EDIT=null;
+function render(){
+ if(HIST&&!P(HIST))HIST=null;
+ if(HIST){$('#nav').style.display='none';$('#ttl').textContent='سجل الصنف';$('#app').innerHTML=V.hist();return}
+ $('#nav').style.display='';
+ if(ML[0]&&!ML[0].pid&&D.products.length)ML[0].pid=D.products[0].id;if(OL[0]&&!OL[0].pid&&D.products.length){OL[0].pid=D.products[0].id;OL[0].price=D.products[0].price}nav();$('#ttl').textContent={home:'ملخص الأرباح',sales:'المبيعات',stock:'المخزن',exp:'المصروفات العامة',rep:'التقرير الشهري',more:'الشحن والنسخ الاحتياطي'}[tab];$('#app').innerHTML=V[tab]()}
+function openHist(id){HIST=id;EDIT=null;render();scrollTo(0,0)}
+function closeHist(){HIST=null;sub.stock='list';render();scrollTo(0,0)}
+let EDIT=null;let HIST=null;
 let ML=[{pid:null,q:'',c:''}],MS={ship:'',mode:'q'};
 let OL=[{pid:null,q:'1',price:''}],OS={cust:'',d:''};
 function olSel(i,id){OL[i].pid=id;OL[i].price=P(id).price;render()}
@@ -78,6 +88,7 @@ function olSel(i,id){OL[i].pid=id;OL[i].price=P(id).price;render()}
 const AR_M=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const mLabel=k=>{const a=k.split('-').map(Number);return AR_M[a[1]-1]+' '+a[0]};
 const dLabel=d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return '';const a=String(d).split('-').map(Number);return a[2]+' '+AR_M[a[1]-1]};
+const dFull=d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d||''))return '—';const a=String(d).split('-').map(Number);return a[2]+' '+AR_M[a[1]-1]+' '+a[0]};
 const tLabel=c=>c===1?'مرة':(c===2?'مرتين':(c<=10?c+' مرات':c+' مرة'));
 function monthsList(){const ds=[...D.sales,...D.restocks,...D.losses,...D.expenses].map(x=>x.d).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')).sort();
  const last=today().slice(0,7);if(!ds.length)return[last];
@@ -152,7 +163,7 @@ stock(){
  const t=['list','add','multi','loss','new'];const nm={list:'الأرصدة',add:'توريد',multi:'شحنة',loss:'هوالك',new:'منتج جديد'};
  let h=`<div class="tabs">${t.map(x=>`<button class="${sub.stock===x?'on':''}" onclick="sub.stock='${x}';render()">${nm[x]}</button>`).join('')}</div>`;
  const opts=D.products.map(p=>`<option value="${p.id}">${esc(pname(p))}</option>`).join('');
- if(sub.stock==='list')h+=EDIT?editForm():`<div class="card"><input class="srch" placeholder="🔍 دور على صنف بالاسم أو الحجم" oninput="filtRows(this.value)"><div id="nores" class="mut" style="display:none;padding-top:10px">مفيش نتائج</div>${D.products.map(p=>{const q=stock(p.id);return`<div class="row prow" data-s="${esc((p.name+' '+(p.size||'')).toLowerCase())}"><span>${esc(pname(p))}<br><span class="mut">تكلفة ${p.cost===null||p.cost===undefined?'⚠️ مش معروفة':fm(p.cost)} | بيع ${p.price?fm(p.price):'—'}</span></span><span><b class="${q<=n(p.min||3)?'low':''}">${q}</b> <button class="sm" style="color:var(--tx)" onclick="editSize('${p.id}')">الحجم</button> <button class="sm" style="color:var(--gold)" onclick="EDIT='${p.id}';render()">تعديل</button> <button class="sm" onclick="delP('${p.id}')">حذف</button></span></div>`}).join('')||'<div class="mut">مفيش منتجات. اضغط "منتج جديد".</div>'}</div>`;
+ if(sub.stock==='list')h+=EDIT?editForm():`<div class="card"><input class="srch" placeholder="🔍 دور على صنف بالاسم أو الحجم" oninput="filtRows(this.value)"><div id="nores" class="mut" style="display:none;padding-top:10px">مفيش نتائج</div>${D.products.map(p=>{const q=stock(p.id);return`<div class="row prow" data-s="${esc((p.name+' '+(p.size||'')).toLowerCase())}"><span class="pnm">${esc(pname(p))}<br><span class="mut">تكلفة ${p.cost===null||p.cost===undefined?'⚠️ مش معروفة':fm(p.cost)} | بيع ${p.price?fm(p.price):'—'}</span></span><span class="pctl"><b class="${q<=n(p.min||3)?'low':''}">${q}</b> <button class="sm" style="color:var(--gold);background:transparent;border:1px solid var(--gold)" onclick="openHist('${p.id}')">سجل</button> <button class="sm" style="color:var(--tx)" onclick="editSize('${p.id}')">الحجم</button> <button class="sm" style="color:var(--gold)" onclick="EDIT='${p.id}';render()">تعديل</button> <button class="sm" onclick="delP('${p.id}')">حذف</button></span></div>`}).join('')||'<div class="mut">مفيش منتجات. اضغط "منتج جديد".</div>'}</div>`;
  if(sub.stock==='new')h+=`<div class="card"><label>اسم المنتج</label><input id="pn"><label>الحجم (اختياري، مثلا 125 مل أو 220 مل)</label><input id="psz"><div class="grid"><div><label>سعر التكلفة (اتركه فاضي لو مش معروف)</label><input id="pc" type="number" inputmode="decimal"></div><div><label>سعر البيع</label><input id="pp" type="number" inputmode="decimal"></div></div><label>الكمية الحالية</label><input id="pq" type="number" inputmode="numeric" value="0"><label>تنبيه لما يقل عن</label><input id="pm" type="number" inputmode="numeric" value="3"><button onclick="addP()">حفظ المنتج</button></div>`;
  if(sub.stock==='add')h+=D.products.length?`<div class="card"><label>المنتج</label><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('r',this.value)"><select id="sel-r" onchange="fillR()">${opts}</select><div class="grid"><div><label>الكمية</label><input id="rq" type="number" inputmode="numeric"></div><div><label>تكلفة القطعة</label><input id="rc" type="number" inputmode="decimal"></div></div><label>التاريخ</label><input id="rd" type="date" value="${today()}"><button onclick="addR()">تسجيل التوريد</button></div>
  <div class="card"><b>آخر التوريدات</b>${[...D.restocks].reverse().slice(0,20).map(r=>`<div class="row"><span>${esc(r.d)} ${esc(pname(P(r.pid)))}</span><span>+${r.q}${r.tag?' <span class="mut">'+esc(r.tag)+'</span>':''} <button class="sm" onclick="del('restocks','${r.id}')">حذف</button></span></div>`).join('')}</div>`:'<div class="card">ضيف منتج الأول.</div>';
@@ -215,6 +226,40 @@ rep(){
   +(es.length?'<div class="mut" style="margin-top:10px">التفاصيل</div>'+[...es].sort((x,y)=>y.d<x.d?-1:1).slice(0,40).map(e=>'<div class="row"><span>'+dLabel(e.d)+' · '+esc(e.n)+(e.note?'<br><span class="mut">'+esc(e.note)+'</span>':'')+'</span><b>'+fm(e.amt)+'</b></div>').join(''):'<div class="mut">مفيش مصروفات الشهر ده</div>')+'</div>';
  h+='<div class="card"><div class="mut">مصروفات عامة زي الإعلانات والتغليف داخلة في صافي ربح الشهر هنا. ربح كل طلب لوحده في تاب المبيعات مش بيخصمها.</div></div>';
  return h},
+hist(){
+ const p=P(HIST);if(!p){HIST=null;return V.stock()}
+ const bal=stock(p.id);
+ const sl=D.sales.map((s,i)=>({s,i})).filter(x=>x.s.pid===p.id).sort((a,b)=>a.s.d===b.s.d?(b.i-a.i):((a.s.d||'')<(b.s.d||'')?1:-1));
+ const rs=D.restocks.map((r,i)=>({r,i})).filter(x=>x.r.pid===p.id).sort((a,b)=>a.r.d===b.r.d?(b.i-a.i):((a.r.d||'')<(b.r.d||'')?1:-1));
+ const qty=sl.reduce((t,x)=>t+n(x.s.q),0);
+ const rev=sl.reduce((t,x)=>t+n(x.s.price)*n(x.s.q),0);
+ const prof=sl.reduce((t,x)=>t+(n(x.s.price)-n(x.s.cost))*n(x.s.q),0);
+ const unkc=sl.filter(x=>uv(x.s.cost)===null).length;
+ const mg=rev?f(prof/rev*100):0;
+ const rq=rs.reduce((t,x)=>t+n(x.r.q),0);
+ const lastD=sl.length?(sl[0].s.d||''):'';
+ const hasCost=(p.cost!==null&&p.cost!==undefined);
+ const up=hasCost?f(n(p.price)-n(p.cost)):null;
+ const um=(hasCost&&n(p.price))?f(up/n(p.price)*100):null;
+ const srows=sl.map(x=>{const s=x.s,tot=n(s.price)*n(s.q),pr=f((n(s.price)-n(s.cost))*n(s.q));
+  return `<div class="srow"><div class="st">${dFull(s.d)}${s.cust?' <span class="mut">· '+esc(s.cust)+'</span>':''}</div><div class="sb"><span>${fm(s.q)} × ${fm(s.price)} = <b>${fm(tot)}</b></span><span class="${pr<0?'red':'grn'}">ربح ${fm(pr)}${uv(s.cost)===null?' ⚠️':''}</span></div></div>`}).join('');
+ const rrows=rs.map(x=>{const r=x.r,known=uv(r.cost)!==null;
+  return `<div class="srow"><div class="st">${dFull(r.d)}${r.tag?' <span class="mut">· '+esc(r.tag)+'</span>':''}</div><div class="sb"><span>${fm(r.q)} × ${known?fm(r.cost):'<span class="mut">تكلفة مش معروفة</span>'}${known?' = <b>'+fm(n(r.cost)*n(r.q))+'</b>':''}</span></div></div>`}).join('');
+ return `<div class="hhead"><button class="sec hback" onclick="closeHist()"><span>→</span><span>رجوع للأرصدة</span></button><div class="hname">${esc(p.name)}</div>${p.size?`<div class="mut" style="margin-top:2px">${esc(p.size)}</div>`:''}</div>
+ <div class="card"><div class="row"><span>الرصيد الحالي</span><b class="${bal<=n(p.min||3)?'low':''}" style="font-size:22px">${fm(bal)}</b></div>
+ <div class="row"><span>سعر التكلفة</span><b>${hasCost?fm(p.cost):'⚠️ مش معروفة'}</b></div>
+ <div class="row"><span>سعر البيع</span><b>${n(p.price)?fm(p.price):'—'}</b></div>
+ <div class="row"><span>هامش القطعة</span><b class="${up===null?'':(up<0?'red':'grn')}">${up===null?'—':fm(up)+(um!==null?' ('+um+'%)':'')}</b></div></div>
+ <div class="grid kgrid"><div class="kpi"><div class="mut">عدد القطع المباعة</div><div class="kv">${fm(qty)}</div></div>
+ <div class="kpi"><div class="mut">إجمالي المبيعات</div><div class="kv">${fm(rev)}</div></div>
+ <div class="kpi"><div class="mut">إجمالي المكسب</div><div class="kv ${prof<0?'red':'grn'}">${fm(prof)}</div></div>
+ <div class="kpi"><div class="mut">نسبة المكسب</div><div class="kv">${mg}%</div></div></div>
+ ${unkc?`<div class="card"><div class="warn">⚠️ فيه ${fm(unkc)} مبيعة تكلفتها مش معروفة، فالمكسب والنسبة ممكن يبقوا أعلى من الحقيقي. كمّل سعر التكلفة من «تعديل».</div></div>`:''}
+ <div class="card"><div class="row"><span>التوريدات</span><b>${rs.length?fm(rs.length)+' توريد · '+fm(rq)+' قطعة':'مفيش'}</b></div>
+ <div class="row"><span>آخر بيع</span><b>${lastD?dFull(lastD):'لسه مفيش'}</b></div></div>
+ <div class="card"><b>المبيعات</b><div class="mut">${sl.length?fm(sl.length)+' مبيعة · من الأحدث للأقدم':''}</div>${srows||'<div class="mut" style="padding-top:10px">لسه مفيش مبيعات للصنف ده</div>'}</div>
+ <div class="card"><b>التوريدات</b><div class="mut">${rs.length?fm(rs.length)+' توريد · من الأحدث للأقدم':''}</div>${rrows||'<div class="mut" style="padding-top:10px">لسه مفيش توريدات للصنف ده</div>'}</div>
+ <button class="sec" onclick="closeHist()">رجوع للأرصدة</button>`},
 more(){return `<div class="card"><b>أسعار الشحن</b>${D.ship.map((s,i)=>`<div class="row"><span>${esc(s.n)}</span><span>${s.p} <button class="sm" onclick="D.ship.splice(${i},1);save();render()">حذف</button></span></div>`).join('')}
  <label>اسم المنطقة</label><input id="shn"><label>السعر</label><input id="shp" type="number" inputmode="decimal"><button onclick="addShip()">إضافة سعر شحن</button></div>
  ${arcCard()}
