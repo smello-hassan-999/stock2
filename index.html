@@ -62,12 +62,16 @@ const lossesReal=()=>D.losses.filter(l=>!jerd(l));
 function stats(from,to){
  const inR=d=>(!from||d>=from)&&(!to||d<=to);
  let rev=0,cogs=0,shipCost=0,shipIn=0,loss=0,cnt=0,unk=0,exp=0;
+ let unkS=0,unkL=0,salesN=0,knRev=0,knShipIn=0,knShipCost=0,knCogs=0,knLoss=0;
  const u=v=>v===null||v===undefined||v==='';
- D.sales.filter(s=>inR(s.d)).forEach(s=>{rev+=n(s.price)*n(s.q);cogs+=n(s.cost)*n(s.q);shipCost+=n(s.shipCost);shipIn+=n(s.shipIn);cnt+=n(s.q);if(u(s.cost))unk++});
- lossesReal().filter(l=>inR(l.d)).forEach(l=>{loss+=n(l.cost)*n(l.q);if(u(l.cost))unk++});
+ D.sales.filter(s=>inR(s.d)).forEach(s=>{const amt=n(s.price)*n(s.q),cst=n(s.cost)*n(s.q);rev+=amt;cogs+=cst;shipCost+=n(s.shipCost);shipIn+=n(s.shipIn);cnt+=n(s.q);salesN++;if(u(s.cost)){unk++;unkS++}else{knRev+=amt;knCogs+=cst;knShipIn+=n(s.shipIn);knShipCost+=n(s.shipCost)}});
+ lossesReal().filter(l=>inR(l.d)).forEach(l=>{const v=n(l.cost)*n(l.q);loss+=v;if(u(l.cost)){unk++;unkL++}else{knLoss+=v}});
  D.expenses.filter(e=>inR(e.d)).forEach(e=>{exp+=n(e.amt)});
- return{rev,cogs,shipCost,shipIn,loss,cnt,unk,exp,profit:rev+shipIn-cogs-shipCost-loss-exp}
+ return{rev,cogs,shipCost,shipIn,loss,cnt,unk,unkS,unkL,salesN,exp,knRev,knShipIn,knCogs,knShipCost,knLoss,profit:rev+shipIn-cogs-shipCost-loss-exp,profitKnown:knRev+knShipIn-knCogs-knShipCost-knLoss-exp}
 }
+const unkShort=s=>{const p=[];if(s.unkS)p.push(fm(s.unkS)+' مبيعة');if(s.unkL)p.push(fm(s.unkL)+' حركة هوالك');return p.join(' و ')||fm(s.unk)+' حركة'};
+const unkFull=s=>{const p=[];if(s.unkS)p.push(fm(s.unkS)+' مبيعة من أصل '+fm(s.salesN));if(s.unkL)p.push(fm(s.unkL)+' حركة هوالك');return p.join(' و ')||fm(s.unk)+' حركة'};
+const unkFix='تصلّحها من «تعديل» على الصنف: التكلفة الجديدة بتمشي من دلوقتي وطالع، مش على مبيعات اتسجلت قبل كده من غير تكلفة.';
 const tabs=[['home','الرئيسية','📊'],['sales','مبيعات','🛒'],['stock','المخزن','📦'],['exp','مصروفات','💸'],['rep','تقرير','📄'],['more','المزيد','⚙️']];
 let tab='home',sub={stock:'list',more:'ship'},range='month';
 function nav(){$('#nav').innerHTML=tabs.map(t=>`<a class="${tab===t[0]?'on':''}" onclick="go('${t[0]}')"><b>${t[2]}</b>${t[1]}</a>`).join('')}
@@ -136,7 +140,7 @@ home(){const[a,b]=rng();const s=stats(a,b);
  const low=D.products.filter(p=>stock(p.id)<=n(p.min||3));
  const val=D.products.reduce((t,p)=>t+stock(p.id)*n(p.cost),0),valU=D.products.some(p=>(p.cost===null||p.cost===undefined)&&stock(p.id)>0);
  return `<div class="tabs">${[['day','اليوم'],['month','الشهر'],['year','السنة'],['all','الكل']].map(r=>`<button class="${range===r[0]?'on':''}" onclick="range='${r[0]}';render()">${r[1]}</button>`).join('')}</div>
- <div class="card"><div class="mut">${s.unk?'ربح مبدئي (مش نهائي)':'صافي الربح'}</div><div class="big ${s.profit<0?'red':'grn'}">${fm(s.profit)} ج</div>${s.unk?`<div class="warn">⚠️ فيه ${s.unk} حركة ناقصة (تكلفة المنتج لسه مش معروفة). الرقم ده ممكن يكون أعلى من الحقيقي لحد ما تكمّلها.</div>`:''}</div>
+ <div class="card"><div class="mut">صافي الربح</div>${s.unk?`<div class="big">—</div><div class="mut">مش متاح · ${unkShort(s)} من غير تكلفة</div><div class="warn">⚠️ ${unkFull(s)} اتسجلت من غير تكلفة محفوظة، فربحها مش معروف — مش بنحسبها بتكلفة صفر.<br>اللي معروف بس: ${fm(s.profitKnown)} ج من المبيعات اللي تكلفتها معروفة، بعد الشحن والهوالك والمصروفات.<br>${unkFix}</div>`:`<div class="big ${s.profit<0?'red':'grn'}">${fm(s.profit)} ج</div>`}</div>
  <div class="card"><div class="row"><span>المبيعات (${fm(s.cnt)} قطعة)</span><b>${fm(s.rev)}</b></div>
  <div class="row"><span>شحن محصّل من العملاء</span><b>${fm(s.shipIn)}</b></div>
  <div class="row"><span>تكلفة البضاعة المباعة</span><b>- ${fm(s.cogs)}</b></div>
@@ -153,8 +157,10 @@ sales(){
  const groups={};const order=[];
  [...D.sales].reverse().forEach(s=>{const k=s.oid||s.id;if(!groups[k]){groups[k]=[];order.push(k)}groups[k].push(s)});
  const list=order.slice(0,40).map(k=>{const g=groups[k].slice().reverse();const tot=g.reduce((t,s)=>t+n(s.price)*n(s.q),0);const si=g.reduce((t,s)=>t+n(s.shipIn),0);const sc=g.reduce((t,s)=>t+n(s.shipCost),0);
-  const pr=g.reduce((t,s)=>t+(n(s.price)-n(s.cost))*n(s.q),0)+si-sc;const unk=g.some(s=>uv(s.cost)===null);
-  return `<div class="row"><span>${esc(g[0].d)}${g[0].cust?' <span class=mut>'+esc(g[0].cust)+'</span>':''}${g.map(s=>'<br>'+esc(pname(P(s.pid)))+' × '+s.q+' <span class=mut>@ '+fm(s.price)+'</span>').join('')}${(si||sc)?'<br><span class=mut>شحن محصّل '+fm(si)+' | تكلفة شحن '+fm(sc)+'</span>':''}</span><span style="text-align:left;white-space:nowrap">${fm(tot)}<br><button class="sm" style="margin:4px 0" onclick="delOrder('${k}')">حذف</button><br><b class="${pr<0?'red':'grn'}" style="font-size:14px">ربح ${fm(pr)}${unk?' ⚠️':''}</b></span></div>`}).join('')||'<div class="mut">مفيش مبيعات لسه</div>';
+  const kn=g.filter(s=>uv(s.cost)!==null),unk=kn.length<g.length;
+  const pr=kn.reduce((t,s)=>t+(n(s.price)-n(s.cost))*n(s.q),0)+si-sc;
+  const prH=unk?`<b class="mut" style="font-size:14px">ربح مش معروف ⚠️</b>${kn.length?`<br><span class="mut" style="font-size:12px">اللي معروف: ${fm(pr)} ج</span>`:''}`:`<b class="${pr<0?'red':'grn'}" style="font-size:14px">ربح ${fm(pr)}</b>`;
+  return `<div class="row"><span>${esc(g[0].d)}${g[0].cust?' <span class=mut>'+esc(g[0].cust)+'</span>':''}${g.map(s=>'<br>'+esc(pname(P(s.pid)))+' × '+s.q+' <span class=mut>@ '+fm(s.price)+'</span>').join('')}${(si||sc)?'<br><span class=mut>شحن محصّل '+fm(si)+' | تكلفة شحن '+fm(sc)+'</span>':''}</span><span style="text-align:left;white-space:nowrap">${fm(tot)}<br><button class="sm" style="margin:4px 0" onclick="delOrder('${k}')">حذف</button><br>${prH}</span></div>`}).join('')||'<div class="mut">مفيش مبيعات لسه</div>';
  return `<div class="card"><b>طلب جديد</b><div class="mut">الطلب ممكن يكون فيه أكتر من صنف، أو أحجام مختلفة من نفس الصنف.</div>${lines}
  <button class="sec" onclick="OL.push({pid:D.products[0].id,q:'1',price:D.products[0].price});render()">+ صنف تاني في نفس الطلب</button>
  <label>اسم العميل (اختياري)</label><input value="${esc(OS.cust)}" oninput="OS.cust=this.value"><label>التاريخ</label><input type="date" value="${OS.d||today()}" oninput="OS.d=this.value">
@@ -202,7 +208,7 @@ rep(){
  const empty=!D.sales.length&&!D.restocks.length&&!lossesReal().length&&!D.expenses.length;
  let h='<div class="card"><label style="margin-top:0">الشهر</label><select onchange="RM=this.value;render()">'+ms.map(k=>'<option value="'+k+'"'+(k===RM?' selected':'')+'>'+mLabel(k)+'</option>').join('')+'</select><div class="mut" style="margin-top:8px">'+per+'</div></div>';
  if(empty)return h+'<div class="card">لسه مفيش بيانات. سجّل طلبات وتوريد وهوالك ومصروفات، والتقرير هيظهر هنا لوحده.</div>';
- h+='<div class="card"><div class="mut">'+(s.unk?'صافي ربح مبدئي (فيه تكلفة ناقصة)':'صافي ربح الشهر')+'</div><div class="big '+(s.profit<0?'red':'grn')+'">'+fm(s.profit)+' ج</div><div class="mut">بعد خصم التكلفة والشحن والهوالك والمصروفات</div></div>';
+ h+='<div class="card"><div class="mut">صافي ربح الشهر</div>'+(s.unk?'<div class="big">—</div><div class="mut">مش متاح · '+unkShort(s)+' من غير تكلفة</div><div class="warn">⚠️ '+unkFull(s)+' اتسجلت من غير تكلفة محفوظة، فربحها مش معروف — مش بنحسبها بتكلفة صفر.<br>اللي معروف بس: '+fm(s.profitKnown)+' ج من المبيعات اللي تكلفتها معروفة، بعد الشحن والهوالك والمصروفات.<br>'+unkFix+'</div>':'<div class="big '+(s.profit<0?'red':'grn')+'">'+fm(s.profit)+' ج</div><div class="mut">بعد خصم التكلفة والشحن والهوالك والمصروفات</div>')+'</div>';
  h+='<div class="card"><b>المبيعات</b>'
   +'<div class="row"><span>عدد الطلبات</span><b>'+fm(orders)+'</b></div>'
   +'<div class="row"><span>عدد القطع المباعة</span><b>'+fm(s.cnt)+'</b></div>'
@@ -212,8 +218,8 @@ rep(){
   +'<div class="row"><span>تكلفة البضاعة المباعة</span><b>- '+fm(s.cogs)+' ج</b></div>'
   +(s.shipCost?'<div class="row"><span>مصاريف شحن</span><b>- '+fm(s.shipCost)+' ج</b></div>':'')+'</div>';
  h+='<div class="card"><b>أكتر 5 أصناف مبيعاً</b>'+(top.length?top.map((o,i)=>{const r=rsBy[o.pid]||{t:0,q:0};
-  return '<div class="row"><span><b>'+(i+1)+'.</b> '+esc(pname(P(o.pid)))+'<br><span class="mut">'+fm(o.q)+' قطعة · '+fm(o.rev)+' ج · في '+fm(o.oc)+' طلب</span><br><span class="mut">توريد: '+(r.t?tLabel(r.t)+' ('+fm(r.q)+' قطعة)':'مفيش توريد الشهر ده')+'</span></span><span style="text-align:left;white-space:nowrap"><span class="mut">ربح</span><br><b class="'+(o.prof<0?'red':'grn')+'" style="font-size:14px">'+fm(o.prof)+(o.un?' ⚠️':'')+'</b></span></div>'}).join(''):'<div class="mut">مفيش مبيعات الشهر ده</div>')+'</div>';
- h+='<div class="card"><b>تفصيل المبيعات بالأصناف</b>'+(items.length?[...items].sort((x,y)=>y.rev-x.rev).map(o=>'<div class="row"><span>'+esc(pname(P(o.pid)))+'<br><span class="mut">'+fm(o.q)+' قطعة · '+fm(o.oc)+' طلب</span></span><span style="text-align:left;white-space:nowrap">'+fm(o.rev)+' ج<br><span class="mut">ربح '+fm(o.prof)+(o.un?' ⚠️':'')+'</span></span></div>').join(''):'<div class="mut">مفيش</div>')+'</div>';
+  return '<div class="row"><span><b>'+(i+1)+'.</b> '+esc(pname(P(o.pid)))+'<br><span class="mut">'+fm(o.q)+' قطعة · '+fm(o.rev)+' ج · في '+fm(o.oc)+' طلب</span><br><span class="mut">توريد: '+(r.t?tLabel(r.t)+' ('+fm(r.q)+' قطعة)':'مفيش توريد الشهر ده')+'</span></span><span style="text-align:left;white-space:nowrap"><span class="mut">ربح</span><br><b class="'+(o.un?'mut':(o.prof<0?'red':'grn'))+'" style="font-size:14px">'+(o.un?'مش متاح ⚠️':fm(o.prof))+'</b></span></div>'}).join(''):'<div class="mut">مفيش مبيعات الشهر ده</div>')+'</div>';
+ h+='<div class="card"><b>تفصيل المبيعات بالأصناف</b>'+(items.length?[...items].sort((x,y)=>y.rev-x.rev).map(o=>'<div class="row"><span>'+esc(pname(P(o.pid)))+'<br><span class="mut">'+fm(o.q)+' قطعة · '+fm(o.oc)+' طلب</span></span><span style="text-align:left;white-space:nowrap">'+fm(o.rev)+' ج<br><span class="mut">ربح '+(o.un?'مش متاح ⚠️':fm(o.prof))+'</span></span></div>').join(''):'<div class="mut">مفيش</div>')+'</div>';
  h+='<div class="card"><b>الهوالك</b>'
   +'<div class="row"><span>عدد الحركات</span><b>'+fm(ls.length)+'</b></div>'
   +'<div class="row"><span>عدد القطع</span><b>'+fm(ls.reduce((t,l)=>t+n(l.q),0))+'</b></div>'
