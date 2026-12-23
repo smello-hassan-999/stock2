@@ -159,8 +159,9 @@ sales(){
  const list=order.slice(0,40).map(k=>{const g=groups[k].slice().reverse();const tot=g.reduce((t,s)=>t+n(s.price)*n(s.q),0);const si=g.reduce((t,s)=>t+n(s.shipIn),0);const sc=g.reduce((t,s)=>t+n(s.shipCost),0);
   const kn=g.filter(s=>uv(s.cost)!==null),unk=kn.length<g.length;
   const pr=kn.reduce((t,s)=>t+(n(s.price)-n(s.cost))*n(s.q),0)+si-sc;
-  const prH=unk?`<b class="mut" style="font-size:14px">ربح مش معروف ⚠️</b>${kn.length?`<br><span class="mut" style="font-size:12px">اللي معروف: ${fm(pr)} ج</span>`:''}`:`<b class="${pr<0?'red':'grn'}" style="font-size:14px">ربح ${fm(pr)}</b>`;
-  return `<div class="row"><span>${esc(g[0].d)}${g[0].cust?' <span class=mut>'+esc(g[0].cust)+'</span>':''}${g.map(s=>'<br>'+esc(pname(P(s.pid)))+' × '+s.q+' <span class=mut>@ '+fm(s.price)+'</span>').join('')}${(si||sc)?'<br><span class=mut>شحن محصّل '+fm(si)+' | تكلفة شحن '+fm(sc)+'</span>':''}</span><span style="text-align:left;white-space:nowrap">${fm(tot)}<br><button class="sm" style="margin:4px 0" onclick="delOrder('${k}')">حذف</button><br>${prH}</span></div>`}).join('')||'<div class="mut">مفيش مبيعات لسه</div>';
+  const prH=unk?`<b class="mut" style="font-size:14px">ربح مش معروف ⚠️</b>`:`<b class="${pr<0?'red':'grn'}" style="font-size:14px">ربح ${fm(pr)}</b>`;
+  const knNote=(unk&&kn.length)?`<br><span class=mut>اللي معروف: ${fm(pr)} ج</span>`:'';
+  return `<div class="row"><span>${esc(g[0].d)}${g[0].cust?' <span class=mut>'+esc(g[0].cust)+'</span>':''}${g.map(s=>'<br>'+esc(pname(P(s.pid)))+' × '+s.q+' <span class=mut>@ '+fm(s.price)+'</span>').join('')}${(si||sc)?'<br><span class=mut>شحن محصّل '+fm(si)+' | تكلفة شحن '+fm(sc)+'</span>':''}${knNote}</span><span style="text-align:left;white-space:nowrap">${fm(tot)}<br><button class="sm" style="margin:4px 0" onclick="delOrder('${k}')">حذف</button><br>${prH}</span></div>`}).join('')||'<div class="mut">مفيش مبيعات لسه</div>';
  return `<div class="card"><b>طلب جديد</b><div class="mut">الطلب ممكن يكون فيه أكتر من صنف، أو أحجام مختلفة من نفس الصنف.</div>${lines}
  <button class="sec" onclick="OL.push({pid:D.products[0].id,q:'1',price:D.products[0].price});render()">+ صنف تاني في نفس الطلب</button>
  <label>اسم العميل (اختياري)</label><input value="${esc(OS.cust)}" oninput="OS.cust=this.value"><label>التاريخ</label><input type="date" value="${OS.d||today()}" oninput="OS.d=this.value">
