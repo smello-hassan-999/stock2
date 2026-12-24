@@ -52,6 +52,10 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 const P=id=>D.products.find(p=>p.id===id);
 const pname=p=>p?('\u2068'+p.name+'\u2069'+(p.size?' \u00b7 \u2068'+p.size+'\u2069':'')):'؟';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const PAY=[['cash','كاش'],['instapay','انستاباي'],['wallet','محفظة'],['bank','تحويل بنكي'],['','بدون تحديد']];
+const PAYN={cash:'كاش',instapay:'انستاباي',wallet:'محفظة',bank:'تحويل بنكي'};
+const payTag=v=>PAYN[v]?' <span class="mut">· '+PAYN[v]+'</span>':'';
+const payOpts=cur=>{const c=(cur===undefined||cur===null)?'cash':String(cur);return PAY.map(o=>'<option value="'+o[0]+'"'+(o[0]===c?' selected':'')+'>'+o[1]+'</option>').join('')};
 const matchP=(p,q)=>{q=String(q||'').trim().toLowerCase();return !q||((p.name+' '+(p.size||'')).toLowerCase().includes(q))};
 function optsHTML(pid,q){const arr=D.products.filter(p=>matchP(p,q)).sort((a,b)=>a.name.localeCompare(b.name,'ar'));const cur=(pid&&!arr.some(p=>p.id===pid))?P(pid):null;const out=cur?[cur].concat(arr):arr;return out.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(pname(p))} (${stock(p.id)})</option>`).join('')}
 function psrch(sid,q){const s=document.getElementById('sel-'+sid);if(!s)return;const cur=s.value;s.innerHTML=optsHTML(cur,q)}
@@ -85,8 +89,8 @@ function render(){
 function openHist(id){HIST=id;EDIT=null;render();scrollTo(0,0)}
 function closeHist(){HIST=null;sub.stock='list';render();scrollTo(0,0)}
 let EDIT=null;let HIST=null;
-let ML=[{pid:null,q:'',c:''}],MS={ship:'',mode:'q'};
-let OL=[{pid:null,q:'1',price:''}],OS={cust:'',d:''};
+let ML=[{pid:null,q:'',c:''}],MS={ship:'',mode:'q',pay:'cash'};
+let OL=[{pid:null,q:'1',price:''}],OS={cust:'',d:'',pay:'cash'};
 function olSel(i,id){OL[i].pid=id;OL[i].price=P(id).price;render()}
 
 const AR_M=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
@@ -161,10 +165,10 @@ sales(){
   const pr=kn.reduce((t,s)=>t+(n(s.price)-n(s.cost))*n(s.q),0)+si-sc;
   const prH=unk?`<b class="mut" style="font-size:14px">ربح مش معروف ⚠️</b>`:`<b class="${pr<0?'red':'grn'}" style="font-size:14px">ربح ${fm(pr)}</b>`;
   const knNote=(unk&&kn.length)?`<br><span class=mut>اللي معروف: ${fm(pr)} ج</span>`:'';
-  return `<div class="row"><span>${esc(g[0].d)}${g[0].cust?' <span class=mut>'+esc(g[0].cust)+'</span>':''}${g.map(s=>'<br>'+esc(pname(P(s.pid)))+' × '+s.q+' <span class=mut>@ '+fm(s.price)+'</span>').join('')}${(si||sc)?'<br><span class=mut>شحن محصّل '+fm(si)+' | تكلفة شحن '+fm(sc)+'</span>':''}${knNote}</span><span style="text-align:left;white-space:nowrap">${fm(tot)}<br><button class="sm" style="margin:4px 0" onclick="delOrder('${k}')">حذف</button><br>${prH}</span></div>`}).join('')||'<div class="mut">مفيش مبيعات لسه</div>';
+  return `<div class="row"><span>${esc(g[0].d)}${g[0].cust?' <span class=mut>'+esc(g[0].cust)+'</span>':''}${g.map(s=>'<br>'+esc(pname(P(s.pid)))+' × '+s.q+' <span class=mut>@ '+fm(s.price)+'</span>'+payTag(s.pay)).join('')}${(si||sc)?'<br><span class=mut>شحن محصّل '+fm(si)+' | تكلفة شحن '+fm(sc)+'</span>':''}${knNote}</span><span style="text-align:left;white-space:nowrap">${fm(tot)}<br><button class="sm" style="margin:4px 0" onclick="delOrder('${k}')">حذف</button><br>${prH}</span></div>`}).join('')||'<div class="mut">مفيش مبيعات لسه</div>';
  return `<div class="card"><b>طلب جديد</b><div class="mut">الطلب ممكن يكون فيه أكتر من صنف، أو أحجام مختلفة من نفس الصنف.</div>${lines}
  <button class="sec" onclick="OL.push({pid:D.products[0].id,q:'1',price:D.products[0].price});render()">+ صنف تاني في نفس الطلب</button>
- <label>اسم العميل (اختياري)</label><input value="${esc(OS.cust)}" oninput="OS.cust=this.value"><label>التاريخ</label><input type="date" value="${OS.d||today()}" oninput="OS.d=this.value">
+ <label>اسم العميل (اختياري)</label><input value="${esc(OS.cust)}" oninput="OS.cust=this.value"><label>التاريخ</label><input type="date" value="${OS.d||today()}" oninput="OS.d=this.value"><label>طريقة الدفع (اختياري)</label><select onchange="OS.pay=this.value">${payOpts(OS.pay)}</select>
  <button onclick="addOrder()">تسجيل الطلب</button></div><div class="card"><b>آخر الطلبات</b>${list}</div>`},
 stock(){
  const t=['list','add','multi','loss','new'];const nm={list:'الأرصدة',add:'توريد',multi:'شحنة',loss:'هوالك',new:'منتج جديد'};
@@ -172,14 +176,15 @@ stock(){
  const opts=D.products.map(p=>`<option value="${p.id}">${esc(pname(p))}</option>`).join('');
  if(sub.stock==='list')h+=EDIT?editForm():`<div class="card"><input class="srch" placeholder="🔍 دور على صنف بالاسم أو الحجم" oninput="filtRows(this.value)"><div id="nores" class="mut" style="display:none;padding-top:10px">مفيش نتائج</div>${D.products.map(p=>{const q=stock(p.id);return`<div class="row prow" data-s="${esc((p.name+' '+(p.size||'')).toLowerCase())}"><span class="pnm">${esc(pname(p))}<br><span class="mut">تكلفة ${p.cost===null||p.cost===undefined?'⚠️ مش معروفة':fm(p.cost)} | بيع ${p.price?fm(p.price):'—'}</span></span><span class="pctl"><b class="${q<=n(p.min||3)?'low':''}">${q}</b> <button class="sm" style="color:var(--gold);background:transparent;border:1px solid var(--gold)" onclick="openHist('${p.id}')">سجل</button> <button class="sm" style="color:var(--tx)" onclick="editSize('${p.id}')">الحجم</button> <button class="sm" style="color:var(--gold)" onclick="EDIT='${p.id}';render()">تعديل</button> <button class="sm" onclick="delP('${p.id}')">حذف</button></span></div>`}).join('')||'<div class="mut">مفيش منتجات. اضغط "منتج جديد".</div>'}</div>`;
  if(sub.stock==='new')h+=`<div class="card"><label>اسم المنتج</label><input id="pn"><label>الحجم (اختياري، مثلا 125 مل أو 220 مل)</label><input id="psz"><div class="grid"><div><label>سعر التكلفة (اتركه فاضي لو مش معروف)</label><input id="pc" type="number" inputmode="decimal"></div><div><label>سعر البيع</label><input id="pp" type="number" inputmode="decimal"></div></div><label>الكمية الحالية</label><input id="pq" type="number" inputmode="numeric" value="0"><label>تنبيه لما يقل عن</label><input id="pm" type="number" inputmode="numeric" value="3"><button onclick="addP()">حفظ المنتج</button></div>`;
- if(sub.stock==='add')h+=D.products.length?`<div class="card"><label>المنتج</label><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('r',this.value)"><select id="sel-r" onchange="fillR()">${opts}</select><div class="grid"><div><label>الكمية</label><input id="rq" type="number" inputmode="numeric"></div><div><label>تكلفة القطعة</label><input id="rc" type="number" inputmode="decimal"></div></div><label>التاريخ</label><input id="rd" type="date" value="${today()}"><button onclick="addR()">تسجيل التوريد</button></div>
- <div class="card"><b>آخر التوريدات</b>${[...D.restocks].reverse().slice(0,20).map(r=>`<div class="row"><span>${esc(r.d)} ${esc(pname(P(r.pid)))}</span><span>+${r.q}${r.tag?' <span class="mut">'+esc(r.tag)+'</span>':''} <button class="sm" onclick="del('restocks','${r.id}')">حذف</button></span></div>`).join('')}</div>`:'<div class="card">ضيف منتج الأول.</div>';
+ if(sub.stock==='add')h+=D.products.length?`<div class="card"><label>المنتج</label><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('r',this.value)"><select id="sel-r" onchange="fillR()">${opts}</select><div class="grid"><div><label>الكمية</label><input id="rq" type="number" inputmode="numeric"></div><div><label>تكلفة القطعة</label><input id="rc" type="number" inputmode="decimal"></div></div><label>طريقة الدفع (اختياري)</label><select id="rpay">${payOpts()}</select><label>التاريخ</label><input id="rd" type="date" value="${today()}"><button onclick="addR()">تسجيل التوريد</button></div>
+ <div class="card"><b>آخر التوريدات</b>${[...D.restocks].reverse().slice(0,20).map(r=>`<div class="row"><span>${esc(r.d)} ${esc(pname(P(r.pid)))}</span><span>+${r.q}${r.tag?' <span class="mut">'+esc(r.tag)+'</span>':''}${payTag(r.pay)} <button class="sm" onclick="del('restocks','${r.id}')">حذف</button></span></div>`).join('')}</div>`:'<div class="card">ضيف منتج الأول.</div>';
 
  if(sub.stock==='multi')h+=D.products.length?`<div class="card"><b>توريدة شحنة (أكتر من نوع)</b><div class="mut">اكتب كل نوع وكميته وتكلفة القطعة، وبعدين مصاريف الشحنة كلها مرة واحدة. التطبيق يوزعها على القطع ويضيفها على تكلفة كل قطعة.</div><div class="priv">⚠️ فاتورة شحن المورد تتسجل في مكان واحد بس: هنا (توزيع على القطع) أو في تاب المصروفات، مش الاتنين، عشان متتحسبش مرتين في الربح.</div>
  ${ML.map((m,i)=>`<div class="card" style="background:#000;margin-top:10px"><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('m${i}',this.value)"><select id="sel-m${i}" onchange="ML[${i}].pid=this.value">${optsHTML(m.pid)}</select><div class="grid"><div><label>الكمية</label><input type="number" inputmode="numeric" value="${m.q}" oninput="ML[${i}].q=this.value"></div><div><label>تكلفة القطعة</label><input type="number" inputmode="decimal" value="${m.c}" oninput="ML[${i}].c=this.value"></div></div>${ML.length>1?`<button class="sm" style="margin-top:8px" onclick="ML.splice(${i},1);render()">شيل النوع</button>`:''}</div>`).join('')}
  <button class="sec" onclick="ML.push({pid:D.products[0].id,q:'',c:''});render()">+ نوع تاني</button>
  <label>مصاريف الشحنة كلها</label><input id="mship" type="number" inputmode="decimal" value="${MS.ship}" oninput="MS.ship=this.value">
  <label>التوزيع على</label><select id="mmode" onchange="MS.mode=this.value"><option value="q" ${MS.mode==='q'?'selected':''}>عدد القطع</option><option value="v" ${MS.mode==='v'?'selected':''}>قيمة كل نوع</option></select>
+ <label>طريقة الدفع (اختياري)</label><select id="mpay" onchange="MS.pay=this.value">${payOpts(MS.pay)}</select>
  <label>التاريخ</label><input id="mdate" type="date" value="${today()}">
  <button onclick="addMulti()">تسجيل الشحنة</button></div>`:'<div class="card">ضيف منتج الأول.</div>';
  if(sub.stock==='loss')h+=D.products.length?`<div class="card"><label>المنتج</label><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('l',this.value)"><select id="sel-l">${opts}</select><label>الكمية</label><input id="lq" type="number" inputmode="numeric" value="1"><label>السبب</label><input id="lr" placeholder="كسر / تالف / عينة"><label>التاريخ</label><input id="ld" type="date" value="${today()}"><button onclick="addL()">تسجيل هالك</button></div>
@@ -255,9 +260,9 @@ hist(){
  const up=hasCost?f(n(p.price)-n(p.cost)):null;
  const um=(hasCost&&n(p.price))?f(up/n(p.price)*100):null;
  const srows=sl.map(x=>{const s=x.s,tot=n(s.price)*n(s.q),kc=uv(s.cost)!==null,pr=kc?f((n(s.price)-n(s.cost))*n(s.q)):null;
-  return `<div class="srow"><div class="st">${dFull(s.d)}${s.cust?' <span class="mut">· '+esc(s.cust)+'</span>':''}</div><div class="sb"><span>${fm(s.q)} × ${fm(s.price)} = <b>${fm(tot)}</b></span><span class="${pr===null?'mut':(pr<0?'red':'grn')}">${pr===null?'ربح مش معروف':'ربح '+fm(pr)}</span></div></div>`}).join('');
+  return `<div class="srow"><div class="st">${dFull(s.d)}${s.cust?' <span class="mut">· '+esc(s.cust)+'</span>':''}${payTag(s.pay)}</div><div class="sb"><span>${fm(s.q)} × ${fm(s.price)} = <b>${fm(tot)}</b></span><span class="${pr===null?'mut':(pr<0?'red':'grn')}">${pr===null?'ربح مش معروف':'ربح '+fm(pr)}</span></div></div>`}).join('');
  const rrows=rs.map(x=>{const r=x.r,known=uv(r.cost)!==null;
-  return `<div class="srow"><div class="st">${dFull(r.d)}${r.tag?' <span class="mut">· '+esc(r.tag)+'</span>':''}</div><div class="sb"><span>${fm(r.q)} × ${known?fm(r.cost):'<span class="mut">تكلفة مش معروفة</span>'}${known?' = <b>'+fm(n(r.cost)*n(r.q))+'</b>':''}</span></div></div>`}).join('');
+  return `<div class="srow"><div class="st">${dFull(r.d)}${r.tag?' <span class="mut">· '+esc(r.tag)+'</span>':''}${payTag(r.pay)}</div><div class="sb"><span>${fm(r.q)} × ${known?fm(r.cost):'<span class="mut">تكلفة مش معروفة</span>'}${known?' = <b>'+fm(n(r.cost)*n(r.q))+'</b>':''}</span></div></div>`}).join('');
  return `<div class="hhead"><button class="sec hback" onclick="closeHist()"><span>→</span><span>رجوع للأرصدة</span></button><div class="hname">${esc(p.name)}</div>${p.size?`<div class="mut" style="margin-top:2px">${esc(p.size)}</div>`:''}</div>
  <div class="card"><div class="row"><span>الرصيد الحالي</span><b class="${bal<=n(p.min||3)?'low':''}" style="font-size:22px">${fm(bal)}</b></div>
  <div class="row"><span>سعر التكلفة</span><b>${hasCost?fm(p.cost):'⚠️ مش معروفة'}</b></div>
@@ -289,15 +294,16 @@ function addMulti(){const rows=ML.filter(m=>m.pid&&n(m.q)>0);if(!rows.length)ret
  const out=rows.map(m=>{const share=ship>0?ship*w(m)/tw:0;const unit=uv(m.c)===null?null:f(n(m.c)+share/n(m.q));return{m,unit,share}});
  const msg=out.map(o=>pname(P(o.m.pid))+': '+(o.unit===null?'التكلفة مش معروفة':o.unit+' للقطعة (شحن '+f(o.share)+')')).join('\n');
  if(!confirm('هيتسجل:\n'+msg+'\nتكمل؟'))return;
- out.forEach(o=>{D.restocks.push({id:uid(),d,pid:o.m.pid,q:n(o.m.q),cost:o.unit});const p=P(o.m.pid);if(o.unit!==null&&o.unit>0&&o.unit!==p.cost&&confirm('تحدّث تكلفة '+pname(p)+' إلى '+o.unit+'؟'))p.cost=o.unit});
- ML=[{pid:D.products[0].id,q:'',c:''}];MS.ship='';save();render()}
+ const mpay=($('#mpay')?$('#mpay').value:'')||'';
+ out.forEach(o=>{D.restocks.push({id:uid(),d,pid:o.m.pid,q:n(o.m.q),cost:o.unit,pay:mpay});const p=P(o.m.pid);if(o.unit!==null&&o.unit>0&&o.unit!==p.cost&&confirm('تحدّث تكلفة '+pname(p)+' إلى '+o.unit+'؟'))p.cost=o.unit});
+ ML=[{pid:D.products[0].id,q:'',c:''}];MS.ship='';MS.pay='cash';save();render()}
 function fillR(){const p=P($('#sel-r').value);if(p)$('#rc').value=p.cost??''}
 function addOrder(){const rows=OL.filter(l=>l.pid&&n(l.q)>0);if(!rows.length)return alert('اكتب الكمية');
  const need={};rows.forEach(l=>need[l.pid]=(need[l.pid]||0)+n(l.q));
  for(const pid in need){if(need[pid]>stock(pid)&&!confirm('الكمية المطلوبة من '+pname(P(pid))+' ('+need[pid]+') أكبر من الرصيد ('+stock(pid)+'). تكمل؟'))return}
  const oid=uid(),d=OS.d||today();
- rows.forEach(l=>{const p=P(l.pid);D.sales.push({id:uid(),oid,d,pid:l.pid,q:n(l.q),price:n(l.price===''?p.price:l.price),cost:uv(p.cost),cust:OS.cust})});
- OL=[{pid:D.products[0].id,q:'1',price:D.products[0].price}];OS={cust:'',d:''};save();render()}
+ rows.forEach(l=>{const p=P(l.pid);D.sales.push({id:uid(),oid,d,pid:l.pid,q:n(l.q),price:n(l.price===''?p.price:l.price),cost:uv(p.cost),cust:OS.cust,pay:OS.pay||''})});
+ OL=[{pid:D.products[0].id,q:'1',price:D.products[0].price}];OS={cust:'',d:'',pay:'cash'};save();render()}
 function delOrder(k){if(!confirm('حذف الطلب كله؟'))return;D.sales=D.sales.filter(s=>(s.oid||s.id)!==k);save();render()}
 function editSize(id){const p=P(id);const v=prompt('الحجم (مثلا 125 مل). سيبه فاضي للمسح',p.size||'');if(v===null)return;p.size=v.trim();save();render()}
 function editForm(){const p=P(EDIT);if(!p){EDIT=null;return ''}
@@ -323,7 +329,7 @@ function addP(){const name=$('#pn').value.trim();if(!name)return alert('اكتب
  if(n($('#pq').value)>0)D.restocks.push({id:uid(),d:today(),pid:id,q:n($('#pq').value),cost:uv($('#pc').value)});
  sub.stock='list';save();render()}
 function addR(){const pid=$('#sel-r').value,q=n($('#rq').value);if(q<=0)return alert('اكتب الكمية');const c=uv($('#rc').value);
- D.restocks.push({id:uid(),d:$('#rd').value||today(),pid,q,cost:c});
+ D.restocks.push({id:uid(),d:$('#rd').value||today(),pid,q,cost:c,pay:(($('#rpay')?$('#rpay').value:'')||'')});
  const p=P(pid);if(c!==null&&c>0&&c!==p.cost&&confirm('تحدّث سعر تكلفة المنتج إلى '+c+'؟'))p.cost=c;save();render()}
 function addL(){const pid=$('#sel-l').value,q=n($('#lq').value);if(q<=0)return;D.losses.push({id:uid(),d:$('#ld').value||today(),pid,q,r:$('#lr').value,cost:uv(P(pid).cost)});save();render()}
 function addShip(){const nn=$('#shn').value.trim();if(!nn)return;D.ship.push({n:nn,p:n($('#shp').value)});save();render()}
