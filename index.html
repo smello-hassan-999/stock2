@@ -69,15 +69,17 @@ function stats(from,to){
  const inR=d=>(!from||d>=from)&&(!to||d<=to);
  let rev=0,cogs=0,shipCost=0,shipIn=0,loss=0,cnt=0,unk=0,exp=0;
  let unkS=0,unkL=0,salesN=0,knRev=0,knShipIn=0,knShipCost=0,knCogs=0,knLoss=0;
- let ret=0,retQ=0,retN=0,retCost=0;
+ let ret=0,retQ=0,retN=0,retCost=0,knRet=0;
  const u=v=>v===null||v===undefined||v==='';
  D.sales.filter(s=>inR(s.d)).forEach(s=>{const amt=n(s.price)*n(s.q),cst=n(s.cost)*n(s.q);rev+=amt;cogs+=cst;shipCost+=n(s.shipCost);shipIn+=n(s.shipIn);cnt+=n(s.q);salesN++;if(u(s.cost)){unk++;unkS++}else{knRev+=amt;knCogs+=cst;knShipIn+=n(s.shipIn);knShipCost+=n(s.shipCost)}});
  lossesReal().filter(l=>inR(l.d)).forEach(l=>{const v=n(l.cost)*n(l.q);loss+=v;if(u(l.cost)){unk++;unkL++}else{knLoss+=v}});
- D.returns.filter(r=>inR(r.d)).forEach(r=>{retN++;(r.lines||[]).forEach(l=>{ret+=n(l.val);retQ+=n(l.q);if(!u(l.cost))retCost+=n(l.cost)*n(l.q)})});
+ D.returns.filter(r=>inR(r.d)).forEach(r=>{retN++;(r.lines||[]).forEach(l=>{ret+=n(l.val);retQ+=n(l.q);if(!u(l.cost)){retCost+=n(l.cost)*n(l.q);knRet+=n(l.val)}})});
  D.expenses.filter(e=>inR(e.d)).forEach(e=>{exp+=n(e.amt)});
  const cogsN=cogs-retCost;
- return{rev,cogs,cogsN,shipCost,shipIn,loss,cnt,unk,unkS,unkL,salesN,exp,ret,retQ,retN,retCost,knRev,knShipIn,knCogs,knShipCost,knLoss,profit:rev+shipIn-cogsN-shipCost-loss-exp-ret,profitKnown:knRev+knShipIn-knCogs+retCost-knShipCost-knLoss-exp-ret}
+ return{rev,cogs,cogsN,shipCost,shipIn,loss,cnt,unk,unkS,unkL,salesN,exp,ret,retQ,retN,retCost,knRet,knRev,knShipIn,knCogs,knShipCost,knLoss,profit:rev+shipIn-cogsN-shipCost-loss-exp-ret,profitKnown:knRev+knShipIn-knCogs+retCost-knShipCost-knLoss-exp-knRet}
 }
+const uu=v=>v===null||v===undefined||String(v).trim()==='';
+const costAt=(pid,d,saleId)=>{if(saleId){const s0=D.sales.find(x=>x.id===saleId);if(s0&&!uu(s0.cost))return n(s0.cost)}let best=null;D.sales.forEach(x=>{if(x.pid!==pid||uu(x.cost))return;if(d&&x.d>d)return;if(!best||x.d>=best.d)best=x});if(best)return n(best.cost);const p=P(pid);return p?uv(p.cost):null};
 const unkShort=s=>{const p=[];if(s.unkS)p.push(fm(s.unkS)+' مبيعة');if(s.unkL)p.push(fm(s.unkL)+' حركة هوالك');return p.join(' و ')||fm(s.unk)+' حركة'};
 const unkFull=s=>{const p=[];if(s.unkS)p.push(fm(s.unkS)+' مبيعة من أصل '+fm(s.salesN));if(s.unkL)p.push(fm(s.unkL)+' حركة هوالك');return p.join(' و ')||fm(s.unk)+' حركة'};
 const unkFix='تصلّحها من «تعديل» على الصنف: التكلفة الجديدة بتمشي من دلوقتي وطالع، مش على مبيعات اتسجلت قبل كده من غير تكلفة.';
@@ -325,7 +327,7 @@ function retCalc(i){const l=RS.lines[i],p=P(l.pid);const v=f(n(l.q)*n(p?p.price:
 function addRet(){const out=[],bad=[];
  RS.lines.forEach(l=>{const p=P(l.pid);if(!p)return;const q=n(l.q);if(q<=0)return;
   const val=(l.val===''||l.val===null||l.val===undefined)?f(n(p.price)*q):n(l.val);
-  out.push({pid:l.pid,q,val,cost:uv(p.cost)})});
+  out.push({pid:l.pid,q,val,cost:costAt(l.pid,RS.d||today(),l.saleId)})});
  if(!out.length)return alert('اكتب صنف وكمية');
  const tot=out.reduce((t,l)=>t+l.val,0),qq=out.reduce((t,l)=>t+l.q,0);
  if(!confirm('هيرجع للمخزون '+fm(qq)+' قطعة في '+fm(out.length)+' صنف، وقيمة المرتجع '+fm(tot)+' ج هتتشال من الأرباح. تكمل؟'))return;
