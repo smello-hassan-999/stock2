@@ -26,7 +26,8 @@ button.sec{background:var(--line);color:var(--tx)}button.sm{width:auto;padding:6
 nav{position:sticky;top:0;z-index:5;display:flex;background:#111111ee;backdrop-filter:blur(20px);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top);margin-bottom:12px}
 nav a{flex:1;text-align:center;padding:8px 0 8px;font-size:12px;color:var(--mut)}nav a b{display:block;font-size:20px}
 nav a.on{color:var(--gold)}
-.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{margin:0;padding:8px;font-size:14px;background:var(--line);color:var(--tx)}.tabs button.on{background:var(--gold);color:#000}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.tabs button{margin:0;padding:8px;font-size:14px;background:var(--line);color:var(--tx);width:auto;flex:1 1 auto}
+.tabs.six button{flex:1 1 28%;font-size:13px;padding:9px 4px}.tabs button.on{background:var(--gold);color:#000}
 .low{color:var(--red)}.warn{margin-top:8px;font-size:13px;color:#ffcc66;line-height:1.5}.priv{font-size:13px;color:#ffcc66;line-height:1.6;margin:8px 0}
 .hhead{padding:4px 0 2px}.hback{width:auto;margin:0 0 12px;padding:8px 14px;font-size:15px;display:inline-flex;align-items:center;gap:8px}.hname{font-size:23px;font-weight:700;line-height:1.35}
 .kpi{background:var(--card);border-radius:14px;padding:12px}.kv{font-size:26px;font-weight:700;margin-top:4px;line-height:1.2}.kgrid{margin:0 0 12px}
@@ -37,9 +38,10 @@ nav a.on{color:var(--gold)}
 <nav id="nav"></nav><main id="app"></main>
 <script>
 const K='makhzan2_v1';
-const def={products:[],restocks:[],sales:[],losses:[],ship:[],expenses:[],archive:[],lastBackup:null};
+const def={products:[],restocks:[],sales:[],losses:[],ship:[],expenses:[],returns:[],archive:[],lastBackup:null};
 let D=JSON.parse(localStorage.getItem(K)||'null')||JSON.parse(JSON.stringify(def));
 D.expenses=D.expenses||[];
+D.returns=Array.isArray(D.returns)?D.returns.map(r=>r&&r.lines?r:{id:r&&r.id,d:r&&r.d,note:(r&&r.note)||'',lines:[{pid:r&&r.pid,q:(r&&r.q)||0,val:(r&&r.val)||0,cost:r?r.cost:null}]}):[];
 D.archive=Array.isArray(D.archive)?D.archive:[];
 const save=()=>localStorage.setItem(K,JSON.stringify(D));
 const $=s=>document.querySelector(s);
@@ -56,18 +58,25 @@ const matchP=(p,q)=>{q=String(q||'').trim().toLowerCase();return !q||((p.name+' 
 function optsHTML(pid,q){const arr=D.products.filter(p=>matchP(p,q)).sort((a,b)=>a.name.localeCompare(b.name,'ar'));const cur=(pid&&!arr.some(p=>p.id===pid))?P(pid):null;const out=cur?[cur].concat(arr):arr;return out.map(p=>`<option value="${p.id}" ${p.id===pid?'selected':''}>${esc(pname(p))} (${stock(p.id)})</option>`).join('')}
 function psrch(sid,q){const s=document.getElementById('sel-'+sid);if(!s)return;const cur=s.value;s.innerHTML=optsHTML(cur,q)}
 function filtRows(q){q=String(q||'').trim().toLowerCase();let c=0;document.querySelectorAll('.prow').forEach(r=>{const ok=!q||(r.getAttribute('data-s')||'').includes(q);r.classList.toggle('hide',!ok);if(ok)c++});const e=document.getElementById('nores');if(e)e.style.display=c?'none':'block'}
-function stock(id){let q=0;D.restocks.forEach(r=>r.pid===id&&(q+=n(r.q)));D.sales.forEach(s=>s.pid===id&&(q-=n(s.q)));D.losses.forEach(l=>l.pid===id&&(q-=n(l.q)));return q}
+function stock(id){let q=0;D.restocks.forEach(r=>r.pid===id&&(q+=n(r.q)));D.sales.forEach(s=>s.pid===id&&(q-=n(s.q)));D.losses.forEach(l=>l.pid===id&&(q-=n(l.q)));D.returns.forEach(r=>(r.lines||[]).forEach(l=>l.pid===id&&(q+=n(l.q))));return q}
+const retTotal=r=>(r.lines||[]).reduce((t,l)=>t+n(l.val),0);
+const retQty=r=>(r.lines||[]).reduce((t,l)=>t+n(l.q),0);
+let ROPEN={};
+function toggleRet(id){ROPEN[id]=!ROPEN[id];render()}
 const jerd=r=>!!r&&(r.tag==='جرد'||r.r==='جرد');
 const lossesReal=()=>D.losses.filter(l=>!jerd(l));
 function stats(from,to){
  const inR=d=>(!from||d>=from)&&(!to||d<=to);
  let rev=0,cogs=0,shipCost=0,shipIn=0,loss=0,cnt=0,unk=0,exp=0;
  let unkS=0,unkL=0,salesN=0,knRev=0,knShipIn=0,knShipCost=0,knCogs=0,knLoss=0;
+ let ret=0,retQ=0,retN=0,retCost=0;
  const u=v=>v===null||v===undefined||v==='';
  D.sales.filter(s=>inR(s.d)).forEach(s=>{const amt=n(s.price)*n(s.q),cst=n(s.cost)*n(s.q);rev+=amt;cogs+=cst;shipCost+=n(s.shipCost);shipIn+=n(s.shipIn);cnt+=n(s.q);salesN++;if(u(s.cost)){unk++;unkS++}else{knRev+=amt;knCogs+=cst;knShipIn+=n(s.shipIn);knShipCost+=n(s.shipCost)}});
  lossesReal().filter(l=>inR(l.d)).forEach(l=>{const v=n(l.cost)*n(l.q);loss+=v;if(u(l.cost)){unk++;unkL++}else{knLoss+=v}});
+ D.returns.filter(r=>inR(r.d)).forEach(r=>{retN++;(r.lines||[]).forEach(l=>{ret+=n(l.val);retQ+=n(l.q);if(!u(l.cost))retCost+=n(l.cost)*n(l.q)})});
  D.expenses.filter(e=>inR(e.d)).forEach(e=>{exp+=n(e.amt)});
- return{rev,cogs,shipCost,shipIn,loss,cnt,unk,unkS,unkL,salesN,exp,knRev,knShipIn,knCogs,knShipCost,knLoss,profit:rev+shipIn-cogs-shipCost-loss-exp,profitKnown:knRev+knShipIn-knCogs-knShipCost-knLoss-exp}
+ const cogsN=cogs-retCost;
+ return{rev,cogs,cogsN,shipCost,shipIn,loss,cnt,unk,unkS,unkL,salesN,exp,ret,retQ,retN,retCost,knRev,knShipIn,knCogs,knShipCost,knLoss,profit:rev+shipIn-cogsN-shipCost-loss-exp-ret,profitKnown:knRev+knShipIn-knCogs+retCost-knShipCost-knLoss-exp-ret}
 }
 const unkShort=s=>{const p=[];if(s.unkS)p.push(fm(s.unkS)+' مبيعة');if(s.unkL)p.push(fm(s.unkL)+' حركة هوالك');return p.join(' و ')||fm(s.unk)+' حركة'};
 const unkFull=s=>{const p=[];if(s.unkS)p.push(fm(s.unkS)+' مبيعة من أصل '+fm(s.salesN));if(s.unkL)p.push(fm(s.unkL)+' حركة هوالك');return p.join(' و ')||fm(s.unk)+' حركة'};
@@ -101,21 +110,22 @@ function monthsList(){const ds=[...D.sales,...D.restocks,...D.losses,...D.expens
  return out.reverse()}
 let RM=null;
 let CF=false;
-function arcTotals(){const a=Array.isArray(D.archive)?D.archive:[];const t={restocks:0,sales:0,losses:0,expenses:0,all:0,last:null,batches:a.length};
- a.forEach(b=>{['restocks','sales','losses','expenses'].forEach(k=>t[k]+=((b[k]||[]).length))});
- t.all=t.restocks+t.sales+t.losses+t.expenses;t.last=a.length?(a[a.length-1].at||null):null;return t}
-function arcCard(){const c={sales:D.sales.length,restocks:D.restocks.length,losses:D.losses.length,expenses:D.expenses.length};
- const live=c.sales+c.restocks+c.losses+c.expenses;const t=arcTotals();
+function arcTotals(){const a=Array.isArray(D.archive)?D.archive:[];const t={restocks:0,sales:0,losses:0,expenses:0,returns:0,all:0,last:null,batches:a.length};
+ a.forEach(b=>{['restocks','sales','losses','expenses','returns'].forEach(k=>t[k]+=((b[k]||[]).length))});
+ t.all=t.restocks+t.sales+t.losses+t.expenses+t.returns;t.last=a.length?(a[a.length-1].at||null):null;return t}
+function arcCard(){const c={sales:D.sales.length,restocks:D.restocks.length,losses:D.losses.length,expenses:D.expenses.length,returns:D.returns.length};
+ const live=c.sales+c.restocks+c.losses+c.expenses+c.returns;const t=arcTotals();
  let h='<div class="card"><b>تصفير الحسابات</b><div class="mut" style="margin-top:6px">بينقل المبيعات والتوريدات والهوالك والمصروفات كلها للأرشيف، وكل الأرقام بتبقى صفر. الأصناف وأسماؤها وأسعارها وتكاليفها بتفضل زي ما هي. الكمية الحالية لكل صنف هتبقى صفر لأنها بتتحسب من الحركات.</div>';
  if(live){
   if(CF){
-   h+='<div class="warn">⚠️ هيتم مسح '+fm(live)+' حركة: '+fm(c.sales)+' مبيعة، '+fm(c.restocks)+' توريد، '+fm(c.losses)+' هالك، '+fm(c.expenses)+' مصروف. الحركات هتتحفظ في الأرشيف وترجع بزرار «رجّع الحركات».</div>'
+   h+='<div class="warn">⚠️ هيتم مسح '+fm(live)+' حركة: '+fm(c.sales)+' مبيعة، '+fm(c.restocks)+' توريد، '+fm(c.losses)+' هالك، '+fm(c.returns)+' مرتجع، '+fm(c.expenses)+' مصروف. الحركات هتتحفظ في الأرشيف وترجع بزرار «رجّع الحركات».</div>'
     +'<button style="background:var(--red);color:#000" onclick="doClear()">أيوه، امسح '+fm(live)+' حركة</button><button class="sec" onclick="CF=false;render()">إلغاء</button>';
   }else{
    h+='<div class="mut" style="margin-top:8px">اللي هيتمسح دلوقتي:</div>'
     +'<div class="row"><span>عدد المبيعات</span><b>'+fm(c.sales)+'</b></div>'
     +'<div class="row"><span>عدد التوريدات</span><b>'+fm(c.restocks)+'</b></div>'
     +'<div class="row"><span>عدد الهوالك</span><b>'+fm(c.losses)+'</b></div>'
+    +'<div class="row"><span>عدد المرتجعات</span><b>'+fm(c.returns)+'</b></div>'
     +'<div class="row"><span>عدد المصروفات</span><b>'+fm(c.expenses)+'</b></div>'
     +'<button onclick="CF=true;render()">امسح كل الحركات</button>';
   }
@@ -124,16 +134,16 @@ function arcCard(){const c={sales:D.sales.length,restocks:D.restocks.length,loss
  }
  if(t.all)h+='<div class="row" style="margin-top:10px"><span>في الأرشيف<br><span class="mut">'+fm(t.all)+' حركة'+(t.last?' · '+dLabel(t.last):'')+(t.batches>1?' · '+fm(t.batches)+' تصفير':'')+'</span></span><span style="text-align:left"><button class="sec" style="width:auto;margin:0;padding:8px 12px" onclick="doRestore()">رجّع الحركات</button></span></div>';
  return h+'</div>'}
-function doClear(){const live=D.sales.length+D.restocks.length+D.losses.length+D.expenses.length;
+function doClear(){const live=D.sales.length+D.restocks.length+D.losses.length+D.expenses.length+D.returns.length;
  if(!live){CF=false;render();return}
  if(!confirm('تأكيد أخير: مسح '+live+' حركة من الحسابات؟ هتتحفظ في الأرشيف وتقدر ترجعها من زرار «رجّع الحركات».'))return;
  D.archive=Array.isArray(D.archive)?D.archive:[];
- D.archive.push({at:today(),restocks:D.restocks.slice(),sales:D.sales.slice(),losses:D.losses.slice(),expenses:D.expenses.slice()});
- D.restocks=[];D.sales=[];D.losses=[];D.expenses=[];CF=false;save();render()}
+ D.archive.push({at:today(),restocks:D.restocks.slice(),sales:D.sales.slice(),losses:D.losses.slice(),expenses:D.expenses.slice(),returns:D.returns.slice()});
+ D.restocks=[];D.sales=[];D.losses=[];D.expenses=[];D.returns=[];CF=false;save();render()}
 function doRestore(){const a=Array.isArray(D.archive)?D.archive:[];const t=arcTotals();
  if(!t.all){save();render();return}
  if(!confirm('هترجع '+t.all+' حركة زي ما كانت بالظبط (نفس الترتيب ونفس الأرقام)؟'))return;
- a.forEach(b=>{['restocks','sales','losses','expenses'].forEach(k=>{(b[k]||[]).forEach(r=>{if(!D[k].some(x=>x.id===r.id))D[k].push(r)})})});
+ a.forEach(b=>{['restocks','sales','losses','expenses','returns'].forEach(k=>{(b[k]||[]).forEach(r=>{if(!D[k].some(x=>x.id===r.id))D[k].push(r)})})});
  D.archive=[];save();render()}
 const V={
 home(){const[a,b]=rng();const s=stats(a,b);
@@ -143,7 +153,8 @@ home(){const[a,b]=rng();const s=stats(a,b);
  <div class="card"><div class="mut">صافي الربح</div>${s.unk?`<div class="big">—</div><div class="mut">مش متاح · ${unkShort(s)} من غير تكلفة</div><div class="warn">⚠️ ${unkFull(s)} اتسجلت من غير تكلفة محفوظة، فربحها مش معروف — مش بنحسبها بتكلفة صفر.<br>اللي معروف بس: ${fm(s.profitKnown)} ج من المبيعات اللي تكلفتها معروفة، بعد الشحن والهوالك والمصروفات.<br>${unkFix}</div>`:`<div class="big ${s.profit<0?'red':'grn'}">${fm(s.profit)} ج</div>`}</div>
  <div class="card"><div class="row"><span>المبيعات (${fm(s.cnt)} قطعة)</span><b>${fm(s.rev)}</b></div>
  <div class="row"><span>شحن محصّل من العملاء</span><b>${fm(s.shipIn)}</b></div>
- <div class="row"><span>تكلفة البضاعة المباعة</span><b>- ${fm(s.cogs)}</b></div>
+ <div class="row"><span>تكلفة البضاعة المباعة</span><b>- ${fm(s.cogsN)}</b></div>
+ <div class="row"><span>مرتجعات${s.retN?' ('+fm(s.retQ)+' قطعة)':''}</span><b>- ${fm(s.ret)}</b></div>
  <div class="row"><span>مصاريف الشحن</span><b>- ${fm(s.shipCost)}</b></div>
  <div class="row"><span>الهوالك</span><b>- ${fm(s.loss)}</b></div>
  <div class="row"><span>مصروفات عامة</span><b>- ${fm(s.exp)}</b></div></div>
@@ -167,8 +178,8 @@ sales(){
  <label>اسم العميل (اختياري)</label><input value="${esc(OS.cust)}" oninput="OS.cust=this.value"><label>التاريخ</label><input type="date" value="${OS.d||today()}" oninput="OS.d=this.value">
  <button onclick="addOrder()">تسجيل الطلب</button></div><div class="card"><b>آخر الطلبات</b>${list}</div>`},
 stock(){
- const t=['list','add','multi','loss','new'];const nm={list:'الأرصدة',add:'توريد',multi:'شحنة',loss:'هوالك',new:'منتج جديد'};
- let h=`<div class="tabs">${t.map(x=>`<button class="${sub.stock===x?'on':''}" onclick="sub.stock='${x}';render()">${nm[x]}</button>`).join('')}</div>`;
+ const t=['list','add','multi','loss','ret','new'];const nm={list:'الأرصدة',add:'توريد',multi:'شحنة',loss:'هوالك',ret:'مرتجعات',new:'منتج جديد'};
+ let h=`<div class="tabs six">${t.map(x=>`<button class="${sub.stock===x?'on':''}" onclick="sub.stock='${x}';render()">${nm[x]}</button>`).join('')}</div>`;
  const opts=D.products.map(p=>`<option value="${p.id}">${esc(pname(p))}</option>`).join('');
  if(sub.stock==='list')h+=EDIT?editForm():`<div class="card"><input class="srch" placeholder="🔍 دور على صنف بالاسم أو الحجم" oninput="filtRows(this.value)"><div id="nores" class="mut" style="display:none;padding-top:10px">مفيش نتائج</div>${D.products.map(p=>{const q=stock(p.id);return`<div class="row prow" data-s="${esc((p.name+' '+(p.size||'')).toLowerCase())}"><span class="pnm">${esc(pname(p))}<br><span class="mut">تكلفة ${p.cost===null||p.cost===undefined?'⚠️ مش معروفة':fm(p.cost)} | بيع ${p.price?fm(p.price):'—'}</span></span><span class="pctl"><b class="${q<=n(p.min||3)?'low':''}">${q}</b> <button class="sm" style="color:var(--gold);background:transparent;border:1px solid var(--gold)" onclick="openHist('${p.id}')">سجل</button> <button class="sm" style="color:var(--tx)" onclick="editSize('${p.id}')">الحجم</button> <button class="sm" style="color:var(--gold)" onclick="EDIT='${p.id}';render()">تعديل</button> <button class="sm" onclick="delP('${p.id}')">حذف</button></span></div>`}).join('')||'<div class="mut">مفيش منتجات. اضغط "منتج جديد".</div>'}</div>`;
  if(sub.stock==='new')h+=`<div class="card"><label>اسم المنتج</label><input id="pn"><label>الحجم (اختياري، مثلا 125 مل أو 220 مل)</label><input id="psz"><div class="grid"><div><label>سعر التكلفة (اتركه فاضي لو مش معروف)</label><input id="pc" type="number" inputmode="decimal"></div><div><label>سعر البيع</label><input id="pp" type="number" inputmode="decimal"></div></div><label>الكمية الحالية</label><input id="pq" type="number" inputmode="numeric" value="0"><label>تنبيه لما يقل عن</label><input id="pm" type="number" inputmode="numeric" value="3"><button onclick="addP()">حفظ المنتج</button></div>`;
@@ -182,6 +193,29 @@ stock(){
  <label>التوزيع على</label><select id="mmode" onchange="MS.mode=this.value"><option value="q" ${MS.mode==='q'?'selected':''}>عدد القطع</option><option value="v" ${MS.mode==='v'?'selected':''}>قيمة كل نوع</option></select>
  <label>التاريخ</label><input id="mdate" type="date" value="${today()}">
  <button onclick="addMulti()">تسجيل الشحنة</button></div>`:'<div class="card">ضيف منتج الأول.</div>';
+ if(sub.stock==='ret'){
+  const rs=[...D.returns].sort((a,b)=>(a.d||'')<(b.d||'')?1:-1);
+  const rtot=rs.reduce((t,r)=>t+retTotal(r),0),rqty=rs.reduce((t,r)=>t+retQty(r),0);
+  if(!RS.lines.length)RS.lines=[{pid:null,q:'1',val:''}];
+  if(RS.lines[0]&&!RS.lines[0].pid&&D.products.length)RS.lines[0].pid=D.products[0].id;
+  h+=D.products.length?`<div class="card"><b>تسجيل مرتجع</b><div class="mut">المرتجع ممكن يكون فيه أكتر من صنف. القيمة الافتراضية = سعر البيع × الكمية، وعدّلها لو رجّعت للعميل مبلغ أقل.</div>
+  ${RS.lines.map((l,i)=>`<div class="card" style="background:#000;margin-top:10px"><label style="margin-top:0">الصنف / الحجم</label><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('r${i}',this.value)"><select id="sel-r${i}" onchange="retPick(${i},this.value)">${optsHTML(l.pid)}</select>
+   <div class="grid"><div><label>الكمية الراجعة</label><input id="rq-${i}" type="number" inputmode="numeric" value="${l.q}" oninput="retCalcQ(${i},this.value)"></div><div><label>قيمة المرتجع</label><input id="rv-${i}" type="number" inputmode="decimal" value="${l.val}" oninput="RS.lines[${i}].val=this.value"></div></div>
+   ${RS.lines.length>1?`<button class="sm" style="margin-top:8px" onclick="RS.lines.splice(${i},1);render()">شيل الصنف</button>`:''}</div>`).join('')}
+  <button class="sec" onclick="RS.lines.push({pid:D.products[0].id,q:'1',val:''});render()">+ صنف تاني في نفس المرتجع</button>
+  <label>تاريخ المرتجع</label><input type="date" value="${RS.d||today()}" oninput="RS.d=this.value">
+  <label>ملاحظة (اختياري)</label><input value="${esc(RS.note)}" placeholder="العميل رفض / العنوان غلط" oninput="RS.note=this.value">
+  <button onclick="addRet()">تسجيل المرتجع</button>
+  <div class="mut" style="margin-top:8px">كل سطر بيرجع كميته للمخزون، وإجمالي القيمة بيتشال من الأرباح في سطر «مرتجعات» بملخص الأرباح.</div></div>
+  <div class="card"><div class="mut">إجمالي قيمة المرتجعات</div><div class="big red">${fm(rtot)} ج</div>
+  <div class="row"><span>عدد المرتجعات</span><b>${fm(rs.length)}</b></div>
+  <div class="row"><span>عدد القطع الراجعة</span><b>${fm(rqty)}</b></div></div>
+  <div class="card"><b>المرتجعات</b><div class="mut">${rs.length?fm(rs.length)+' مرتجع · من الأحدث للأقدم · دوس على المرتجع تشوف أصنافه':''}</div>
+  ${rs.map(r=>{const op=!!ROPEN[r.id];
+   return `<div class="srow" onclick="toggleRet('${r.id}')"><div class="st">${dFull(r.d)}${r.note?' · '+esc(r.note):''}</div>
+   <div class="sb"><span>${fm((r.lines||[]).length)} صنف · ${fm(retQty(r))} قطعة</span><span><b>${fm(retTotal(r))} ج</b> ${op?'▴':'▾'}</span></div>
+   ${op?`<div style="margin-top:8px;background:#000;border-radius:10px;padding:4px 12px">${(r.lines||[]).map(l=>`<div class="row" style="padding:9px 0;border-color:#242426"><span>${esc(pname(P(l.pid)))}<br><span class="mut">${fm(l.q)} قطعة</span></span><b>${fm(l.val)} ج</b></div>`).join('')}</div><button class="sm" style="margin-top:10px;padding:7px 12px" onclick="event.stopPropagation();delRet('${r.id}')">حذف المرتجع</button>`:''}
+   </div>`}).join('')||'<div class="mut" style="padding-top:10px">مفيش مرتجعات لسه</div>'}</div>`:'<div class="card">ضيف منتج الأول.</div>'}
  if(sub.stock==='loss')h+=D.products.length?`<div class="card"><label>المنتج</label><input class="srch" placeholder="🔍 دور على صنف" oninput="psrch('l',this.value)"><select id="sel-l">${opts}</select><label>الكمية</label><input id="lq" type="number" inputmode="numeric" value="1"><label>السبب</label><input id="lr" placeholder="كسر / تالف / عينة"><label>التاريخ</label><input id="ld" type="date" value="${today()}"><button onclick="addL()">تسجيل هالك</button></div>
  <div class="card"><b>آخر الهوالك</b>${[...lossesReal()].reverse().slice(0,20).map(l=>`<div class="row"><span>${esc(l.d)} ${esc(pname(P(l.pid)))}<br><span class="mut">${esc(l.r)}</span></span><span>-${l.q} <button class="sm" onclick="del('losses','${l.id}')">حذف</button></span></div>`).join('')}</div>`:'<div class="card">ضيف منتج الأول.</div>';
  return h},
@@ -209,14 +243,15 @@ rep(){
  const empty=!D.sales.length&&!D.restocks.length&&!lossesReal().length&&!D.expenses.length;
  let h='<div class="card"><label style="margin-top:0">الشهر</label><select onchange="RM=this.value;render()">'+ms.map(k=>'<option value="'+k+'"'+(k===RM?' selected':'')+'>'+mLabel(k)+'</option>').join('')+'</select><div class="mut" style="margin-top:8px">'+per+'</div></div>';
  if(empty)return h+'<div class="card">لسه مفيش بيانات. سجّل طلبات وتوريد وهوالك ومصروفات، والتقرير هيظهر هنا لوحده.</div>';
- h+='<div class="card"><div class="mut">صافي ربح الشهر</div>'+(s.unk?'<div class="big">—</div><div class="mut">مش متاح · '+unkShort(s)+' من غير تكلفة</div><div class="warn">⚠️ '+unkFull(s)+' اتسجلت من غير تكلفة محفوظة، فربحها مش معروف — مش بنحسبها بتكلفة صفر.<br>اللي معروف بس: '+fm(s.profitKnown)+' ج من المبيعات اللي تكلفتها معروفة، بعد الشحن والهوالك والمصروفات.<br>'+unkFix+'</div>':'<div class="big '+(s.profit<0?'red':'grn')+'">'+fm(s.profit)+' ج</div><div class="mut">بعد خصم التكلفة والشحن والهوالك والمصروفات</div>')+'</div>';
+ h+='<div class="card"><div class="mut">صافي ربح الشهر</div>'+(s.unk?'<div class="big">—</div><div class="mut">مش متاح · '+unkShort(s)+' من غير تكلفة</div><div class="warn">⚠️ '+unkFull(s)+' اتسجلت من غير تكلفة محفوظة، فربحها مش معروف — مش بنحسبها بتكلفة صفر.<br>اللي معروف بس: '+fm(s.profitKnown)+' ج من المبيعات اللي تكلفتها معروفة، بعد الشحن والهوالك والمصروفات.<br>'+unkFix+'</div>':'<div class="big '+(s.profit<0?'red':'grn')+'">'+fm(s.profit)+' ج</div><div class="mut">بعد خصم التكلفة والشحن والهوالك والمرتجعات والمصروفات</div>')+'</div>';
  h+='<div class="card"><b>المبيعات</b>'
   +'<div class="row"><span>عدد الطلبات</span><b>'+fm(orders)+'</b></div>'
   +'<div class="row"><span>عدد القطع المباعة</span><b>'+fm(s.cnt)+'</b></div>'
   +'<div class="row"><span>إجمالي المبيعات</span><b>'+fm(s.rev)+' ج</b></div>'
   +'<div class="row"><span>متوسط الطلب</span><b>'+fm(orders?s.rev/orders:0)+' ج</b></div>'
   +(s.shipIn?'<div class="row"><span>شحن محصّل من العملاء</span><b>'+fm(s.shipIn)+' ج</b></div>':'')
-  +'<div class="row"><span>تكلفة البضاعة المباعة</span><b>- '+fm(s.cogs)+' ج</b></div>'
+  +'<div class="row"><span>تكلفة البضاعة المباعة</span><b>- '+fm(s.cogsN)+' ج</b></div>'
+  +'<div class="row"><span>مرتجعات'+(s.retN?' ('+fm(s.retQ)+' قطعة)':'')+'</span><b>- '+fm(s.ret)+' ج</b></div>'
   +(s.shipCost?'<div class="row"><span>مصاريف شحن</span><b>- '+fm(s.shipCost)+' ج</b></div>':'')+'</div>';
  h+='<div class="card"><b>أكتر 5 أصناف مبيعاً</b>'+(top.length?top.map((o,i)=>{const r=rsBy[o.pid]||{t:0,q:0};
   return '<div class="row"><span><b>'+(i+1)+'.</b> '+esc(pname(P(o.pid)))+'<br><span class="mut">'+fm(o.q)+' قطعة · '+fm(o.rev)+' ج · في '+fm(o.oc)+' طلب</span><br><span class="mut">توريد: '+(r.t?tLabel(r.t)+' ('+fm(r.q)+' قطعة)':'مفيش توريد الشهر ده')+'</span></span><span style="text-align:left;white-space:nowrap"><span class="mut">ربح</span><br><b class="'+(o.un?'mut':(o.prof<0?'red':'grn'))+'" style="font-size:14px">'+(o.un?'مش متاح ⚠️':fm(o.prof))+'</b></span></div>'}).join(''):'<div class="mut">مفيش مبيعات الشهر ده</div>')+'</div>';
@@ -254,6 +289,7 @@ hist(){
  const hasCost=(p.cost!==null&&p.cost!==undefined);
  const up=hasCost?f(n(p.price)-n(p.cost)):null;
  const um=(hasCost&&n(p.price))?f(up/n(p.price)*100):null;
+ const rts=D.returns.map(r=>({r,l:(r.lines||[]).filter(x=>x.pid===p.id)})).filter(x=>x.l.length);const rq2=rts.reduce((t,x)=>t+x.l.reduce((a,b)=>a+n(b.q),0),0),rv2=rts.reduce((t,x)=>t+x.l.reduce((a,b)=>a+n(b.val),0),0);
  const srows=sl.map(x=>{const s=x.s,tot=n(s.price)*n(s.q),kc=uv(s.cost)!==null,pr=kc?f((n(s.price)-n(s.cost))*n(s.q)):null;
   return `<div class="srow"><div class="st">${dFull(s.d)}${s.cust?' <span class="mut">· '+esc(s.cust)+'</span>':''}</div><div class="sb"><span>${fm(s.q)} × ${fm(s.price)} = <b>${fm(tot)}</b></span><span class="${pr===null?'mut':(pr<0?'red':'grn')}">${pr===null?'ربح مش معروف':'ربح '+fm(pr)}</span></div></div>`}).join('');
  const rrows=rs.map(x=>{const r=x.r,known=uv(r.cost)!==null;
@@ -272,7 +308,8 @@ hist(){
  <div class="mut" style="margin-top:8px">اللي معروف بس: ${knLine}.</div>
  <div class="mut" style="margin-top:6px">«تعديل» بيغيّر سعر تكلفة الصنف من دلوقتي وطالع، ومش بيصلّح مبيعات اتسجلت قبل كده من غير تكلفة.</div></div>`:''}
  <div class="card"><div class="row"><span>التوريدات</span><b>${rs.length?fm(rs.length)+' توريد · '+fm(rq)+' قطعة':'مفيش'}</b></div>
- <div class="row"><span>آخر بيع</span><b>${lastD?dFull(lastD):'لسه مفيش'}</b></div></div>
+ <div class="row"><span>آخر بيع</span><b>${lastD?dFull(lastD):'لسه مفيش'}</b></div>
+ ${rts.length?`<div class="row"><span>المرتجعات</span><b>${fm(rts.length)} مرتجع · ${fm(rq2)} قطعة<br><span class="mut">${fm(rv2)} ج</span></b></div>`:''}</div>
  <div class="card"><b>المبيعات</b><div class="mut">${sl.length?fm(sl.length)+' مبيعة · من الأحدث للأقدم':''}</div>${srows||'<div class="mut" style="padding-top:10px">لسه مفيش مبيعات للصنف ده</div>'}</div>
  <div class="card"><b>التوريدات</b><div class="mut">${rs.length?fm(rs.length)+' توريد · من الأحدث للأقدم':''}</div>${rrows||'<div class="mut" style="padding-top:10px">لسه مفيش توريدات للصنف ده</div>'}</div>
  <button class="sec" onclick="closeHist()">رجوع للأرصدة</button>`},
@@ -281,6 +318,20 @@ more(){return `<div class="card"><b>أسعار الشحن</b>${D.ship.map((s,i)=
  ${arcCard()}
  <div class="card"><b>نسخة احتياطية</b><div class="priv">🔒 النسخة فيها كل اللي كتبته، حتى أسماء العملاء. احفظها كملف خاص (في تطبيق الملفات أو iCloud Drive) ومتبعتهاش في شات ولا لحد.</div><div class="mut">آخر نسخة: ${D.lastBackup?esc(D.lastBackup):'لسه ما اتعملتش'}</div><button onclick="exp()">حفظ نسخة احتياطية (ملف)</button><label>استرجاع من ملف</label><input id="imp" type="file" accept=".json,application/json" onchange="imp(this)"></div></div>`}
 };
+let RS={lines:[{pid:null,q:'1',val:''}],d:'',note:''};
+function retPick(i,pid){RS.lines[i].pid=pid;retCalc(i)}
+function retCalcQ(i,q){RS.lines[i].q=q;retCalc(i)}
+function retCalc(i){const l=RS.lines[i],p=P(l.pid);const v=f(n(l.q)*n(p?p.price:0));l.val=v||'';const el=document.getElementById('rv-'+i);if(el)el.value=v||''}
+function addRet(){const out=[],bad=[];
+ RS.lines.forEach(l=>{const p=P(l.pid);if(!p)return;const q=n(l.q);if(q<=0)return;
+  const val=(l.val===''||l.val===null||l.val===undefined)?f(n(p.price)*q):n(l.val);
+  out.push({pid:l.pid,q,val,cost:uv(p.cost)})});
+ if(!out.length)return alert('اكتب صنف وكمية');
+ const tot=out.reduce((t,l)=>t+l.val,0),qq=out.reduce((t,l)=>t+l.q,0);
+ if(!confirm('هيرجع للمخزون '+fm(qq)+' قطعة في '+fm(out.length)+' صنف، وقيمة المرتجع '+fm(tot)+' ج هتتشال من الأرباح. تكمل؟'))return;
+ D.returns.push({id:uid(),d:RS.d||today(),note:RS.note||'',lines:out});
+ RS={lines:[{pid:out[0].pid,q:'1',val:''}],d:'',note:''};save();render()}
+function delRet(id){if(!confirm('حذف المرتجع؟ الكمية هتتشال من المخزون والقيمة هترجع للأرباح.'))return;D.returns=D.returns.filter(r=>r.id!==id);delete ROPEN[id];save();render()}
 function addE(){const nm=$('#en').value.trim(),amt=n($('#ea').value);if(!nm||amt<=0)return alert('اكتب الاسم والمبلغ');D.expenses.push({id:uid(),d:$('#ed').value||today(),n:nm,amt,note:$('#eno').value});save();render()}
 function addMulti(){const rows=ML.filter(m=>m.pid&&n(m.q)>0);if(!rows.length)return alert('اكتب الكمية');
  const ship=n(MS.ship),d=$('#mdate').value||today();
@@ -328,12 +379,12 @@ function addR(){const pid=$('#sel-r').value,q=n($('#rq').value);if(q<=0)return a
 function addL(){const pid=$('#sel-l').value,q=n($('#lq').value);if(q<=0)return;D.losses.push({id:uid(),d:$('#ld').value||today(),pid,q,r:$('#lr').value,cost:uv(P(pid).cost)});save();render()}
 function addShip(){const nn=$('#shn').value.trim();if(!nn)return;D.ship.push({n:nn,p:n($('#shp').value)});save();render()}
 function del(k,id){if(!confirm('متأكد؟'))return;D[k]=D[k].filter(x=>x.id!==id);save();render()}
-function delP(id){if(!confirm('حذف المنتج وكل حركاته؟'))return;D.products=D.products.filter(p=>p.id!==id);['restocks','sales','losses'].forEach(k=>D[k]=D[k].filter(x=>x.pid!==id));save();render()}
+function delP(id){if(!confirm('حذف المنتج وكل حركاته؟'))return;D.products=D.products.filter(p=>p.id!==id);['restocks','sales','losses'].forEach(k=>D[k]=D[k].filter(x=>x.pid!==id));D.returns=D.returns.map(r=>Object.assign({},r,{lines:(r.lines||[]).filter(l=>l.pid!==id)})).filter(r=>r.lines.length);save();render()}
 async function exp(){const name='makhzan2-'+today()+'.json';const blob=new Blob([JSON.stringify(D)],{type:'application/json'});
  const file=new File([blob],name,{type:'application/json'});
  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});D.lastBackup=today();save();render();return}}catch(e){if(e.name==='AbortError')return}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();D.lastBackup=today();save();render()}
-function imp(el){const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.products)throw 0;x.expenses=x.expenses||[];x.archive=Array.isArray(x.archive)?x.archive:[];['restocks','sales','losses','ship'].forEach(k=>{if(!Array.isArray(x[k]))x[k]=[]});if(confirm('هيستبدل البيانات الحالية. تكمل؟')){D=x;save();render()}}catch(e){alert('الملف غير صالح')}};r.readAsText(el.files[0])}
+function imp(el){const r=new FileReader();r.onload=()=>{try{const x=JSON.parse(r.result);if(!x.products)throw 0;x.expenses=x.expenses||[];x.archive=Array.isArray(x.archive)?x.archive:[];['restocks','sales','losses','ship','returns'].forEach(k=>{if(!Array.isArray(x[k]))x[k]=[]});if(confirm('هيستبدل البيانات الحالية. تكمل؟')){D=x;save();render()}}catch(e){alert('الملف غير صالح')}};r.readAsText(el.files[0])}
 // ===== أسماء أصناف كوزماتكس ماركت: تتحط مرة واحدة بس على الجهاز (من غير كميات ولا أسعار) =====
 const SEED_K='makhzan2_names_2026_12_13';
 const SEED_NAMES=[
